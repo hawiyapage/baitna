@@ -251,7 +251,9 @@ async function pull(){
   const got = await Remote.get(DEV.token, DATA_FILE);
   if (!got) { remoteSha = null; return; }
   if (got.sha === remoteSha && !dirty) return;
-  const remote = JSON.parse(await open_(dataKey, JSON.parse(got.text)));
+  let remote;
+  try { remote = JSON.parse(await open_(dataKey, JSON.parse(got.text))); }
+  catch(e){ throw Object.assign(new Error("rekey"), {code:"rekey"}); }
   const merged = mergeData(remote, D);
   if (!same(merged, remote)) dirty = true;
   const changed = !same(merged, D);
@@ -263,8 +265,9 @@ async function push(){
   remoteSha = await Remote.put(DEV.token, DATA_FILE, JSON.stringify({v:1, ...box}), remoteSha);
   dirty = false;
 }
+let rekeying = false;
 async function sync(){
-  if (!dataKey) return;
+  if (!dataKey || rekeying) return;
   if (syncing) { again = true; return; }
   syncing = true;
   if (dirty) setSync("busy");
@@ -275,6 +278,7 @@ async function sync(){
     }
     setSync(dirty ? "off" : "ok");
   } catch(e){
+    if (e.code === "rekey") { needNewPassword(); return; }
     setSync(e.code === "auth" ? "auth" : "off");
   } finally {
     syncing = false; saveDev();
@@ -299,7 +303,7 @@ function showApp(){
   render(); setSync(dirty ? "off" : "ok");
   if (!live("members").some(m=>m.id===DEV.me)) pickMe(true);
 }
-const loginHTML = () => `<h2>🏠 بيتنا</h2><p>اكتب كلمة سر البيت. بعدها هذا الجهاز يتذكرك.</p>
+const loginHTML = note => `<h2>🏠 بيتنا</h2><p>${note ? `<b style="color:var(--warn)">${esc(note)}</b><br>` : ""}اكتب كلمة سر البيت. بعدها هذا الجهاز يتذكرك.</p>
   <form data-gate="login"><div class="field"><label for="g-pass">كلمة السر</label><input id="g-pass" name="pass" type="password" autocomplete="current-password" required></div>
   <div class="err" id="g-err"></div><button class="btn" style="width:100%">دخول</button></form>
   <button class="link" data-act="gate-renew">تحديث مفتاح GitHub (لصاحبة الموقع)</button>`;
@@ -317,6 +321,44 @@ const renewHTML = () => `<h2>تحديث مفتاح GitHub</h2><p>لما ينته
   <div class="err" id="g-err"></div><button class="btn" style="width:100%">حفظ المفتاح</button></form>
   <button class="link" data-act="gate-login">رجوع</button>`;
 
+const chpassHTML = () => `<div class="sheet-wrap" data-act="close-bg"><form class="sheet" data-gate="chpass">
+  <h3>تغيير كلمة سر البيت</h3>
+  <p style="font-size:.85rem;color:var(--muted);margin:0 0 12px">بعد التغيير، كل جهاز ثاني بيطلب الكلمة الجديدة مرة وحدة.</p>
+  <div class="field"><label for="g-pass">الكلمة الحالية</label><input id="g-pass" name="pass" type="password" autocomplete="current-password" required></div>
+  <div class="field"><label for="g-new">الكلمة الجديدة (١٠ أحرف أو أكثر)</label><input id="g-new" name="npass" type="password" autocomplete="new-password" minlength="10" required></div>
+  <div class="field"><label for="g-new2">أعيدي الجديدة</label><input id="g-new2" name="npass2" type="password" autocomplete="new-password" required></div>
+  <div class="err" id="g-err"></div>
+  <div class="sheet-actions"><span></span><div class="grow"><button type="button" class="btn ghost" data-act="close">إلغاء</button><button class="btn">تغيير</button></div></div>
+</form></div>`;
+async function changePassword(oldPass, newPass){
+  // 1. Send anything unsent first, then prove the old password.
+  await sync();
+  if (dirty) throw Object.assign(new Error("offline"), {code:"offline"});
+  const kf = await readKeyFile();
+  let creds;
+  try { creds = await unlock(oldPass, kf); } catch(e){ throw Object.assign(new Error("wrong"), {code:"wrong"}); }
+  if (creds.dataKeyRaw !== DEV.dataKey) throw Object.assign(new Error("wrong"), {code:"wrong"});
+  const token = creds.token;
+  rekeying = true;
+  try { return await reencrypt(token, creds, newPass); } finally { rekeying = false; }
+}
+async function reencrypt(token, creds, newPass){
+  // 2. Re-encrypt the latest shared data with the new password.
+  const got = await Remote.get(token, DATA_FILE);
+  const oldKey = await importDataKey(creds.dataKeyRaw);
+  if (got) D = mergeData(JSON.parse(await open_(oldKey, JSON.parse(got.text))), D);
+  const dsalt = b64(crypto.getRandomValues(new Uint8Array(16)));
+  const newKey = await deriveKey(newPass, unb64(dsalt), true);
+  const newSha = await Remote.put(token, DATA_FILE, JSON.stringify({v:1, ...(await seal(newKey, JSON.stringify(D)))}), got ? got.sha : undefined);
+  // 3. Then the key file. If that fails, put the data back under the old password so nothing is locked out.
+  try { await writeKeyFile(newPass, token, dsalt); }
+  catch(e){
+    await Remote.put(token, DATA_FILE, JSON.stringify({v:1, ...(await seal(oldKey, JSON.stringify(D)))}), newSha);
+    throw e;
+  }
+  DEV.dataKey = b64(await crypto.subtle.exportKey("raw", newKey)); dataKey = await importDataKey(DEV.dataKey);
+  remoteSha = newSha; dirty = false; saveDev();
+}
 async function readKeyFile(){ const t = await Remote.getPublic(KEY_FILE); return t ? JSON.parse(t) : null; }
 
 async function unlock(pass, keyFile){
@@ -334,8 +376,18 @@ async function writeKeyFile(pass, token, dsaltB64){
   return file;
 }
 async function gateSubmit(form){
-  const kind = form.dataset.gate, err = $("#g-err"), btn = form.querySelector("button");
+  const kind = form.dataset.gate, err = $("#g-err"); let btn = form.querySelector("button");
   const pass = form.pass.value;
+  if (kind === "chpass"){
+    err.textContent = "";
+    if (form.npass.value !== form.npass2.value) { err.textContent = "الكلمتين الجديدة مو نفس بعض."; return; }
+    if (form.npass.value === pass) { err.textContent = "الكلمة الجديدة نفس القديمة."; return; }
+    btn = form.querySelector("button.btn:not(.ghost)"); btn.disabled = true; btn.textContent = "لحظة...";
+    try { await changePassword(pass, form.npass.value); closeSheet(); toast("تغيّرت كلمة السر"); }
+    catch(e){ err.textContent = e.code==="wrong" ? "الكلمة الحالية غلط." : e.code==="offline" ? "فيه تعديلات ما انحفظت. تأكدي من النت وحاولي." : "ما قدرت أوصل لـ GitHub. حاولي مرة ثانية."; }
+    finally { btn.disabled = false; btn.textContent = "تغيير"; }
+    return;
+  }
   err.textContent = ""; btn.disabled = true; const label = btn.textContent; btn.textContent = "لحظة...";
   try {
     if (kind === "login"){
@@ -379,6 +431,12 @@ async function start(creds){
   if (!got) { remoteSha = null; dirty = true; }
   showApp();
   await sync();
+}
+function needNewPassword(){
+  // The house password was changed on another device. Keep this device's cached data and unsent
+  // changes (they merge in after sign-in); forget only the old keys.
+  DEV.token = null; DEV.dataKey = null; dataKey = null; remoteSha = null; saveDev();
+  closeSheet(); showGate(loginHTML("كلمة سر البيت تغيّرت. اكتبي الجديدة."));
 }
 function lockDevice(){
   if (!confirm("تقفلين هذا الجهاز؟ بيطلب كلمة السر مرة ثانية.")) return;
@@ -536,6 +594,9 @@ function viewFamily(){
       <div class="item"><div class="body"><div class="title">تحديث مفتاح GitHub</div>
         <div class="meta"><span>لما يطلع تنبيه إن المفتاح انتهى</span></div></div>
         <button class="btn ghost small" data-act="gate-renew">تحديث</button></div>
+      <div class="item"><div class="body"><div class="title">تغيير كلمة سر البيت</div>
+        <div class="meta"><span>الأجهزة الثانية بتطلب الكلمة الجديدة مرة وحدة</span></div></div>
+        <button class="btn ghost small" data-act="chpass">تغيير</button></div>
     </div>`;
 }
 
@@ -652,6 +713,7 @@ document.addEventListener("click", e=>{
       toast("انمسح المشترى", ()=>{xs.forEach(x=>{x.del=false;touch(x);});changed();}); break; }
     case "set-me": DEV.me = id; saveDev(); closeSheet(); render(); break;
     case "lock": lockDevice(); break;
+    case "chpass": $("#overlay").innerHTML = chpassHTML(); setTimeout(()=>$("#g-pass")?.focus(),50); break;
     case "gate-renew": closeSheet(); showGate(renewHTML()); break;
     case "gate-login": DEV.token && DEV.dataKey ? showApp() : showGate(loginHTML()); break;
     case "gate-retry": boot(); break;
