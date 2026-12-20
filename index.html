@@ -440,11 +440,24 @@ async function reencrypt(token, creds, newPass){
 }
 async function readKeyFile(){ const t = await Remote.getPublic(KEY_FILE); return t ? JSON.parse(t) : null; }
 
+// Phones type digits as Arabic (٠-٩), Persian (۰-۹) or Latin (0-9) depending on the keyboard, and they
+// look the same. New passwords are saved with Latin digits; sign-in tries each way of writing the digits.
+const AR_DIGITS = "٠١٢٣٤٥٦٧٨٩", FA_DIGITS = "۰۱۲۳۴۵۶۷۸۹";
+const toLatinDigits = p => p.replace(/[٠-٩۰-۹]/g, c => String((AR_DIGITS + FA_DIGITS).indexOf(c) % 10));
+const passVariants = p => {
+  const l = toLatinDigits(p);
+  const v = [p, l, l.replace(/[0-9]/g, d => AR_DIGITS[d]), l.replace(/[0-9]/g, d => FA_DIGITS[d])];
+  return [...new Set(v.concat(v.map(x => x.trim())))].filter(Boolean);
+};
 async function unlock(pass, keyFile){
-  const tKey = await deriveKey(pass, unb64(keyFile.tsalt), false);
-  const token = await open_(tKey, keyFile.token);          // throws on a wrong password
-  const dKey = await deriveKey(pass, unb64(keyFile.dsalt), true);
-  return {token, dataKeyRaw: b64(await crypto.subtle.exportKey("raw", dKey))};
+  for (const v of passVariants(pass)){
+    let token;
+    try { token = await open_(await deriveKey(v, unb64(keyFile.tsalt), false), keyFile.token); }
+    catch(e){ continue; }                                    // not this way of writing it
+    const dKey = await deriveKey(v, unb64(keyFile.dsalt), true);
+    return {token, pass:v, dataKeyRaw: b64(await crypto.subtle.exportKey("raw", dKey))};
+  }
+  throw new Error("wrong password");
 }
 async function writeKeyFile(pass, token, dsaltB64){
   const tsalt = crypto.getRandomValues(new Uint8Array(16));
@@ -460,10 +473,10 @@ async function gateSubmit(form){
   if (kind === "chpass"){
     err.textContent = "";
     if (form.npass.value.length < 10) { err.textContent = "الكلمة الجديدة لازم تكون ١٠ أحرف أو أكثر."; return; }
-    if (form.npass.value !== form.npass2.value) { err.textContent = "الكلمتين الجديدة مو نفس بعض."; return; }
+    if (toLatinDigits(form.npass.value) !== toLatinDigits(form.npass2.value)) { err.textContent = "الكلمتين الجديدة مو نفس بعض."; return; }
     if (form.npass.value === pass) { err.textContent = "الكلمة الجديدة نفس القديمة."; return; }
     btn = form.querySelector("button.btn:not(.ghost)"); btn.disabled = true; btn.textContent = "لحظة...";
-    try { await changePassword(pass, form.npass.value); closeSheet(); toast("تغيّرت كلمة السر"); }
+    try { await changePassword(pass, toLatinDigits(form.npass.value)); closeSheet(); toast("تغيّرت كلمة السر"); }
     catch(e){ err.textContent = e.code==="wrong" ? "الكلمة الحالية غلط." : e.code==="offline" ? "فيه تعديلات ما انحفظت. تأكدي من النت وحاولي." : "ما قدرت أوصل لـ GitHub. حاولي مرة ثانية."; }
     finally { btn.disabled = false; btn.textContent = "تغيير"; }
     return;
@@ -478,27 +491,26 @@ async function gateSubmit(form){
       await start(creds);
     } else if (kind === "setup"){
       if (pass.length < 10) { err.textContent = "كلمة السر لازم تكون ١٠ أحرف أو أكثر."; return; }
-      if (pass !== form.pass2.value) { err.textContent = "كلمتين السر مو نفس بعض."; return; }
+      if (toLatinDigits(pass) !== toLatinDigits(form.pass2.value)) { err.textContent = "كلمتين السر مو نفس بعض."; return; }
       const token = form.token.value.trim();
       if (await readKeyFile()) { showGate(loginHTML()); return; }
       if (!(await Remote.canWrite(token))) { err.textContent = "المفتاح ما يقدر يكتب في المستودع. تأكدي من الصلاحيات."; return; }
       // Never replace an existing house key from the setup screen (that would lock everyone out of the data).
       if (await Remote.get(token, KEY_FILE)) { showGate(loginHTML()); return; }
       const dsalt = b64(crypto.getRandomValues(new Uint8Array(16)));
-      const kf = await writeKeyFile(pass, token, dsalt);
-      const creds = await unlock(pass, kf);
+      const kf = await writeKeyFile(toLatinDigits(pass), token, dsalt);
+      const creds = await unlock(toLatinDigits(pass), kf);
       await start(creds);
     } else if (kind === "renew"){
       const token = form.token.value.trim();
       const kf = await readKeyFile();
       if (!kf) { showGate(setupHTML()); return; }
       if (!(await Remote.canWrite(token))) { err.textContent = "المفتاح الجديد ما يقدر يكتب في المستودع."; return; }
-      // Prove the password is the house password: it must open the shared data.
-      const dKey = await deriveKey(pass, unb64(kf.dsalt), true);
-      const got = await Remote.get(token, DATA_FILE);
-      if (got) { try { await open_(dKey, JSON.parse(got.text)); } catch(e){ err.textContent = "كلمة السر غلط."; return; } }
-      const nkf = await writeKeyFile(pass, token, kf.dsalt);
-      await start(await unlock(pass, nkf));
+      // Prove the password is the house password: it must open the current key file.
+      let old;
+      try { old = await unlock(pass, kf); } catch(e){ err.textContent = "كلمة السر غلط."; return; }
+      const nkf = await writeKeyFile(old.pass, token, kf.dsalt);
+      await start(await unlock(old.pass, nkf));
     }
   } catch(e){
     err.textContent = "ما قدرت أوصل لـ GitHub. تأكدي من النت وحاولي مرة ثانية.";
