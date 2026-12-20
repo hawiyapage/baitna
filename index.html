@@ -216,45 +216,79 @@ async function open_(key, box){
 const importDataKey = raw => crypto.subtle.importKey("raw", unb64(raw), "AES-GCM", false, ["encrypt","decrypt"]);
 
 // ---------- remote: GitHub contents API (or a test double) ----------
-const GitHubRemote = {
-  api(path){ return `https://api.github.com/repos/${HOST_OWNER}/${HOST_REPO}/${path}`; },
-  async getPublic(file){
-    // Public read of the key file (no token yet). The API sees a new commit at once; the Pages copy
-    // only after a rebuild, so the Pages copy is the fallback for when the API rate limit is hit.
-    try {
-      const r = await fetch(this.api(`contents/${file}`), {cache:"no-store", headers:{Accept:"application/vnd.github+json"}});
-      if (r.status === 404) return null;
-      if (r.ok) return b64utf8((await r.json()).content);
-    } catch(e){}
-    const r = await fetch(`./${file}?t=${Date.now()}`, {cache:"no-store"});
+// The shared files live on their own branch, so a save never rebuilds the Pages site (which builds
+// only from main and allows about 10 builds an hour). Earlier versions kept them on main: reads fall
+// back to main, and the first save copies them across.
+// REMOTE-START
+function makeGitHubRemote(owner, repo, branch){
+  const base = `https://api.github.com/repos/${owner}/${repo}`;
+  const hdr = token => Object.assign({Accept:"application/vnd.github+json"}, token ? {Authorization:`Bearer ${token}`} : {});
+  const err = code => Object.assign(new Error(code), {code});
+  let branchReady = false;
+  async function read(token, file, ref){
+    const r = await fetch(`${base}/contents/${file}${ref ? `?ref=${ref}` : ""}`, {cache:"no-store", headers:hdr(token)});
     if (r.status === 404) return null;
-    if (!r.ok) throw new Error("net");
-    return r.text();
-  },
-  async get(token, file){
-    const r = await fetch(this.api(`contents/${file}`), {cache:"no-store", headers:{Authorization:`Bearer ${token}`, Accept:"application/vnd.github+json"}});
-    if (r.status === 404) return null;
-    if (r.status === 401 || r.status === 403) throw Object.assign(new Error("auth"), {code:"auth"});
-    if (!r.ok) throw new Error("net");
+    if (r.status === 401) throw err("auth");
+    if (!r.ok) throw err(r.status === 403 ? "limit" : "net");
     const j = await r.json();
     return {sha:j.sha, text:b64utf8(j.content)};
-  },
-  async put(token, file, text, sha){
-    const body = {message:"update", content:utf8b64(text)}; if (sha) body.sha = sha;
-    const r = await fetch(this.api(`contents/${file}`), {method:"PUT", headers:{Authorization:`Bearer ${token}`, Accept:"application/vnd.github+json", "Content-Type":"application/json"}, body:JSON.stringify(body)});
-    if (r.status === 409 || r.status === 422) throw Object.assign(new Error("conflict"), {code:"conflict"});
-    if (r.status === 401 || r.status === 403) throw Object.assign(new Error("auth"), {code:"auth"});
-    if (!r.ok) throw new Error("net");
-    const j = await r.json();
-    return j.content.sha;
-  },
-  async canWrite(token){
-    const r = await fetch(`https://api.github.com/repos/${HOST_OWNER}/${HOST_REPO}`, {cache:"no-store", headers:{Authorization:`Bearer ${token}`, Accept:"application/vnd.github+json"}});
-    if (!r.ok) return false;
-    const j = await r.json();
-    return !!(j.permissions && j.permissions.push);
   }
-};
+  async function ensureBranch(token){
+    if (branchReady) return;
+    const has = await fetch(`${base}/git/ref/heads/${branch}`, {cache:"no-store", headers:hdr(token)});
+    if (has.ok) { branchReady = true; return; }
+    if (has.status !== 404) throw err(has.status === 401 || has.status === 403 ? "auth" : "net");
+    const info = await fetch(base, {cache:"no-store", headers:hdr(token)});
+    if (!info.ok) throw err("net");
+    const main = (await info.json()).default_branch;
+    const head = await fetch(`${base}/git/ref/heads/${main}`, {cache:"no-store", headers:hdr(token)});
+    if (!head.ok) throw err("net");
+    const sha = (await head.json()).object.sha;
+    const made = await fetch(`${base}/git/refs`, {method:"POST", headers:Object.assign(hdr(token), {"Content-Type":"application/json"}), body:JSON.stringify({ref:`refs/heads/${branch}`, sha})});
+    if (!made.ok && made.status !== 422) throw err(made.status === 401 || made.status === 403 ? "auth" : "net");   // 422: another phone made it first
+    branchReady = true;
+  }
+  return {
+    async getPublic(file){
+      // No token yet (sign-in). The API sees a new commit at once; raw.githubusercontent.com is the
+      // fallback for when the anonymous API limit (60 an hour) is used up.
+      try {
+        const got = await read(null, file, branch) || await read(null, file, null);
+        return got ? got.text : null;
+      } catch(e){
+        if (e.code !== "limit") throw e;
+        for (const ref of [branch, "main"]){
+          const r = await fetch(`https://raw.githubusercontent.com/${owner}/${repo}/${ref}/${file}?t=${Date.now()}`, {cache:"no-store"});
+          if (r.ok) return r.text();
+        }
+        return null;
+      }
+    },
+    async get(token, file){
+      const got = await read(token, file, branch);
+      if (got) return got;
+      const old = await read(token, file, null);           // an earlier version kept it on main
+      return old ? {sha:null, text:old.text} : null;       // no sha: the next save creates it on the data branch
+    },
+    async put(token, file, text, sha){
+      await ensureBranch(token);
+      const body = {message:"update", content:utf8b64(text), branch}; if (sha) body.sha = sha;
+      const r = await fetch(`${base}/contents/${file}`, {method:"PUT", headers:Object.assign(hdr(token), {"Content-Type":"application/json"}), body:JSON.stringify(body)});
+      if (r.status === 409 || r.status === 422) throw err("conflict");
+      if (r.status === 401 || r.status === 403) throw err("auth");
+      if (!r.ok) throw err("net");
+      return (await r.json()).content.sha;
+    },
+    async canWrite(token){
+      const r = await fetch(base, {cache:"no-store", headers:hdr(token)});
+      if (!r.ok) return false;
+      const j = await r.json();
+      return !!(j.permissions && j.permissions.push);
+    }
+  };
+}
+// REMOTE-END
+const GitHubRemote = makeGitHubRemote(HOST_OWNER, HOST_REPO, "data");
 const Remote = window.__MOCK_REMOTE__ || GitHubRemote;
 
 // ---------- device state ----------
@@ -295,7 +329,7 @@ function setSync(state){
 async function pull(){
   const got = await Remote.get(DEV.token, DATA_FILE);
   if (!got) { remoteSha = null; return; }
-  if (got.sha === remoteSha && !dirty) return;
+  if (got.sha && got.sha === remoteSha && !dirty) return;
   let remote;
   try { remote = JSON.parse(await open_(dataKey, JSON.parse(got.text))); }
   catch(e){ throw Object.assign(new Error("rekey"), {code:"rekey"}); }
@@ -425,6 +459,7 @@ async function gateSubmit(form){
   const pass = form.pass.value;
   if (kind === "chpass"){
     err.textContent = "";
+    if (form.npass.value.length < 10) { err.textContent = "الكلمة الجديدة لازم تكون ١٠ أحرف أو أكثر."; return; }
     if (form.npass.value !== form.npass2.value) { err.textContent = "الكلمتين الجديدة مو نفس بعض."; return; }
     if (form.npass.value === pass) { err.textContent = "الكلمة الجديدة نفس القديمة."; return; }
     btn = form.querySelector("button.btn:not(.ghost)"); btn.disabled = true; btn.textContent = "لحظة...";
@@ -442,6 +477,7 @@ async function gateSubmit(form){
       try { creds = await unlock(pass, kf); } catch(e){ err.textContent = "كلمة السر غلط."; return; }
       await start(creds);
     } else if (kind === "setup"){
+      if (pass.length < 10) { err.textContent = "كلمة السر لازم تكون ١٠ أحرف أو أكثر."; return; }
       if (pass !== form.pass2.value) { err.textContent = "كلمتين السر مو نفس بعض."; return; }
       const token = form.token.value.trim();
       if (await readKeyFile()) { showGate(loginHTML()); return; }
