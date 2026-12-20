@@ -174,7 +174,13 @@ const importDataKey = raw => crypto.subtle.importKey("raw", unb64(raw), "AES-GCM
 const GitHubRemote = {
   api(path){ return `https://api.github.com/repos/${HOST_OWNER}/${HOST_REPO}/${path}`; },
   async getPublic(file){
-    // Public read of the key file (no token yet). Cache-busted so a new key shows up at once.
+    // Public read of the key file (no token yet). The API sees a new commit at once; the Pages copy
+    // only after a rebuild, so the Pages copy is the fallback for when the API rate limit is hit.
+    try {
+      const r = await fetch(this.api(`contents/${file}`), {cache:"no-store", headers:{Accept:"application/vnd.github+json"}});
+      if (r.status === 404) return null;
+      if (r.ok) return b64utf8((await r.json()).content);
+    } catch(e){}
     const r = await fetch(`./${file}?t=${Date.now()}`, {cache:"no-store"});
     if (r.status === 404) return null;
     if (!r.ok) throw new Error("net");
@@ -341,8 +347,10 @@ async function gateSubmit(form){
     } else if (kind === "setup"){
       if (pass !== form.pass2.value) { err.textContent = "كلمتين السر مو نفس بعض."; return; }
       const token = form.token.value.trim();
-      if (await readKeyFile()) { err.textContent = "الموقع معدّ من قبل. ادخلي بكلمة السر."; return; }
+      if (await readKeyFile()) { showGate(loginHTML()); return; }
       if (!(await Remote.canWrite(token))) { err.textContent = "المفتاح ما يقدر يكتب في المستودع. تأكدي من الصلاحيات."; return; }
+      // Never replace an existing house key from the setup screen (that would lock everyone out of the data).
+      if (await Remote.get(token, KEY_FILE)) { showGate(loginHTML()); return; }
       const dsalt = b64(crypto.getRandomValues(new Uint8Array(16)));
       const kf = await writeKeyFile(pass, token, dsalt);
       const creds = await unlock(pass, kf);
