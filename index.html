@@ -1,0 +1,678 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f5f5b">
+<title>بيتنا</title>
+<style>
+:root{
+  --bg:#f6f3ee; --card:#fff; --ink:#1d2a2a; --muted:#6b7776; --line:#e6e0d6;
+  --brand:#1f5f5b; --brand-2:#e7f1ef; --warn:#b5541c; --warn-bg:#fbeee5;
+  --ok:#2f7d4f; --ok-bg:#e8f4ec; --danger:#b3261e;
+  --radius:14px; --shadow:0 1px 2px rgba(0,0,0,.05),0 2px 8px rgba(0,0,0,.04);
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);
+  font-family:"Segoe UI","SF Arabic","Noto Sans Arabic",Tahoma,system-ui,sans-serif;font-size:16px;line-height:1.5}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+.app{max-width:720px;margin:0 auto;min-height:100vh;padding-bottom:160px}
+header.top{position:sticky;top:0;z-index:5;background:var(--brand);color:#fff;padding:14px 16px 12px}
+.top-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.top h1{margin:0;font-size:1.25rem}
+.me-btn{background:rgba(255,255,255,.15);border:0;color:#fff;border-radius:999px;padding:6px 12px;display:flex;align-items:center;gap:8px;font-size:.9rem}
+.dot{width:12px;height:12px;border-radius:50%;display:inline-block;flex:none}
+.demo-note{margin:10px 0 0;font-size:.78rem;opacity:.85}
+main{padding:14px 14px 0}
+.summary{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px}
+.stat{background:var(--card);border-radius:var(--radius);padding:10px;box-shadow:var(--shadow);text-align:center;border:0}
+.stat b{display:block;font-size:1.35rem}
+.stat span{font-size:.78rem;color:var(--muted)}
+.section-head{display:flex;align-items:center;justify-content:space-between;margin:6px 2px 10px}
+.section-head h2{margin:0;font-size:1.1rem}
+.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;margin-bottom:10px;scrollbar-width:none}
+.chip{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:5px 12px;font-size:.85rem;white-space:nowrap}
+.chip.on{background:var(--brand);border-color:var(--brand);color:#fff}
+.quick{display:flex;gap:8px;margin-bottom:12px}
+.quick input{flex:1;min-width:0;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:11px 12px}
+.btn{border:0;border-radius:12px;padding:10px 16px;background:var(--brand);color:#fff;font-weight:600}
+.btn.ghost{background:transparent;color:var(--brand);border:1px solid var(--line)}
+.btn.danger{background:transparent;color:var(--danger);border:1px solid #f0c9c6}
+.btn.small{padding:6px 10px;font-size:.85rem}
+.group-title{font-size:.82rem;color:var(--muted);margin:14px 4px 6px;font-weight:600}
+.list{display:flex;flex-direction:column;gap:8px}
+.item{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);display:flex;align-items:center;gap:10px;padding:10px 12px}
+.item.done .title{text-decoration:line-through;color:var(--muted)}
+.check{width:28px;height:28px;border-radius:50%;border:2px solid #c7cfcd;background:#fff;flex:none;display:grid;place-items:center;color:#fff;font-size:15px}
+.item.done .check{background:var(--ok);border-color:var(--ok)}
+.body{flex:1;min-width:0}
+.title{font-weight:600;overflow-wrap:anywhere}
+.meta{font-size:.8rem;color:var(--muted);display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:2px}
+.tag{border-radius:6px;padding:0 6px;font-size:.75rem;font-weight:600}
+.tag.urgent{background:var(--warn-bg);color:var(--warn)}
+.tag.ok{background:var(--ok-bg);color:var(--ok)}
+.tag.late{background:#fde8e7;color:var(--danger)}
+.tag.soft{background:var(--brand-2);color:var(--brand)}
+.icon-btn{border:0;background:transparent;color:var(--muted);padding:6px;border-radius:8px;font-size:1.05rem;flex:none}
+.empty{text-align:center;color:var(--muted);padding:28px 10px;background:var(--card);border-radius:var(--radius);border:1px dashed var(--line)}
+nav.tabs{position:fixed;bottom:0;inset-inline:0;z-index:6;background:var(--card);border-top:1px solid var(--line);
+  display:grid;grid-template-columns:repeat(4,1fr);padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
+nav.tabs button{border:0;background:transparent;padding:6px 0;border-radius:10px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:.78rem;color:var(--muted)}
+nav.tabs button .ic{font-size:1.25rem;line-height:1}
+nav.tabs button.on{color:var(--brand);background:var(--brand-2);font-weight:700}
+.fab{position:fixed;bottom:84px;inset-inline-end:max(16px,calc(50% - 344px));z-index:6;width:56px;height:56px;border-radius:50%;border:0;background:var(--brand);color:#fff;font-size:1.8rem;box-shadow:0 6px 16px rgba(31,95,91,.35)}
+.sheet-wrap{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:10;display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:var(--card);width:100%;max-width:560px;border-radius:18px 18px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));max-height:90vh;overflow:auto}
+.sheet h3{margin:0 0 12px;font-size:1.1rem}
+.field{display:flex;flex-direction:column;gap:4px;margin-bottom:12px}
+.field label{font-size:.85rem;color:var(--muted);font-weight:600}
+.field input,.field select,.field textarea{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#fff;width:100%}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.switch{display:flex;align-items:center;gap:8px;margin-bottom:12px;font-size:.95rem}
+.switch input{width:20px;height:20px}
+.sheet-actions{display:flex;gap:8px;justify-content:space-between;margin-top:6px}
+.sheet-actions .grow{display:flex;gap:8px}
+.colors{display:flex;gap:8px;flex-wrap:wrap}
+.colors button{width:32px;height:32px;border-radius:50%;border:3px solid transparent}
+.colors button.on{border-color:var(--ink)}
+.toast{position:fixed;bottom:150px;left:50%;transform:translateX(-50%);background:#1d2a2a;color:#fff;padding:9px 14px;border-radius:10px;font-size:.88rem;z-index:20;display:flex;gap:12px;align-items:center}
+.toast button{background:transparent;border:0;color:#9fe0d6;font-weight:700}
+@media (min-width:768px){
+  main{padding:20px 20px 0}
+  .summary{gap:12px}
+  nav.tabs{max-width:720px;margin:0 auto;border:1px solid var(--line);border-bottom:0;border-radius:16px 16px 0 0}
+  .sheet-wrap{align-items:center}
+  .sheet{border-radius:18px}
+}
+.gate{max-width:420px;margin:0 auto;padding:40px 18px}
+.gate .card{background:var(--card);border-radius:18px;box-shadow:var(--shadow);padding:22px 18px}
+.gate h2{margin:0 0 6px;font-size:1.2rem}
+.gate p{color:var(--muted);font-size:.9rem;margin:0 0 16px}
+.gate .err{color:var(--danger);font-size:.88rem;min-height:1.3em;margin:4px 0 10px}
+.gate .link{background:none;border:0;color:var(--brand);text-decoration:underline;padding:0;font-size:.85rem;margin-top:14px}
+.gate ol{padding-inline-start:20px;color:var(--muted);font-size:.85rem;margin:0 0 14px}
+.sync{font-size:.75rem;opacity:.9;margin:8px 0 0;display:flex;gap:6px;align-items:center}
+.sync .s-dot{width:8px;height:8px;border-radius:50%;background:#9fe0d6}
+.sync.busy .s-dot{background:#f3d27a}
+.sync.off .s-dot{background:#f19a8f}
+.hidden{display:none!important}
+</style>
+<script>if (location.hash.indexOf("#mock") === 0) document.write('<script src="mock.js"><\/script>');</script>
+</head>
+<body>
+<div id="gate" class="gate hidden"></div>
+<div class="app hidden" id="app">
+  <header class="top">
+    <div class="top-row">
+      <h1>🏠 بيتنا</h1>
+      <button class="me-btn" id="meBtn" aria-label="مين أنا"></button>
+    </div>
+    <div class="sync" id="sync" role="status"><span class="s-dot"></span><span id="syncText">...</span></div>
+  </header>
+  <main id="main"></main>
+</div>
+<button class="fab hidden" id="fab" aria-label="إضافة">+</button>
+<nav class="tabs hidden" id="tabs"></nav>
+<div id="overlay"></div>
+
+<script>
+(function(){
+"use strict";
+// ---------- where the data lives ----------
+// On hawiyapage.github.io/<repo>/ the owner and repo come from the address, so the same file works for any repo.
+const HOST_OWNER = location.hostname.endsWith(".github.io") ? location.hostname.split(".")[0] : "hawiyapage";
+const HOST_REPO  = location.hostname.endsWith(".github.io") ? (location.pathname.split("/")[1] || "baitna") : "baitna";
+const DATA_FILE = "data.enc.json", KEY_FILE = "key.enc.json";
+const ITER = 600000;
+const LS_DEV = "baitna-device-v1";   // this device: token, data key, me, tab, filters, cached data
+const POLL_MS = 20000;
+const TOMBSTONE_DAYS = 30;
+
+const COLORS = ["#1f5f5b","#b5541c","#6b4fa0","#2f7d4f","#c0397a","#2a6db0","#8a6d1d","#555f61"];
+const CATS = ["خضار وفواكه","ألبان وبيض","لحوم ودجاج","مخبز","معلبات وتموين","منظفات","مستلزمات بيت","أخرى"];
+const FREQ = [{d:1,t:"يومي"},{d:2,t:"كل يومين"},{d:3,t:"كل ٣ أيام"},{d:7,t:"أسبوعي"},{d:14,t:"كل أسبوعين"},{d:30,t:"شهري"}];
+const TABS = [
+  {id:"shop",t:"المقاضي",ic:"🛒"},
+  {id:"tasks",t:"المهام",ic:"✅"},
+  {id:"clean",t:"التنظيف",ic:"🧽"},
+  {id:"family",t:"الأهل",ic:"👨‍👩‍👧"}
+];
+const COLLS = ["members","shop","tasks","clean"];
+
+const uid = () => Math.random().toString(36).slice(2,10) + Date.now().toString(36).slice(-4);
+const localISO = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+const todayISO = () => localISO(new Date());
+const addDays = (iso,n) => { const d=new Date(iso+"T00:00:00"); d.setDate(d.getDate()+n); return localISO(d); };
+const daysBetween = (a,b) => Math.round((new Date(b+"T00:00:00")-new Date(a+"T00:00:00"))/86400000);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
+const fmtDate = iso => { if(!iso) return ""; try { return new Date(iso+"T00:00:00").toLocaleDateString("ar-SA-u-ca-gregory-nu-latn",{weekday:"short",day:"numeric",month:"short"}); } catch(e){ return iso; } };
+const $ = s => document.querySelector(s);
+
+// ---------- crypto (Web Crypto: PBKDF2-SHA256 + AES-GCM) ----------
+const enc = new TextEncoder(), dec = new TextDecoder();
+const b64 = buf => { const b = new Uint8Array(buf); let s=""; for (let i=0;i<b.length;i+=0x8000) s += String.fromCharCode.apply(null, b.subarray(i,i+0x8000)); return btoa(s); };
+const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const utf8b64 = str => b64(enc.encode(str));
+const b64utf8 = s => dec.decode(unb64(s.replace(/\s/g,"")));
+async function deriveKey(password, salt, extractable){
+  const base = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey({name:"PBKDF2", salt, iterations:ITER, hash:"SHA-256"}, base, {name:"AES-GCM", length:256}, extractable, ["encrypt","decrypt"]);
+}
+async function seal(key, text){
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({name:"AES-GCM", iv}, key, enc.encode(text));
+  return {iv:b64(iv), ct:b64(ct)};
+}
+async function open_(key, box){
+  const pt = await crypto.subtle.decrypt({name:"AES-GCM", iv:unb64(box.iv)}, key, unb64(box.ct));
+  return dec.decode(pt);
+}
+const importDataKey = raw => crypto.subtle.importKey("raw", unb64(raw), "AES-GCM", false, ["encrypt","decrypt"]);
+
+// ---------- remote: GitHub contents API (or a test double) ----------
+const GitHubRemote = {
+  api(path){ return `https://api.github.com/repos/${HOST_OWNER}/${HOST_REPO}/${path}`; },
+  async getPublic(file){
+    // Public read of the key file (no token yet). Cache-busted so a new key shows up at once.
+    const r = await fetch(`./${file}?t=${Date.now()}`, {cache:"no-store"});
+    if (r.status === 404) return null;
+    if (!r.ok) throw new Error("net");
+    return r.text();
+  },
+  async get(token, file){
+    const r = await fetch(this.api(`contents/${file}`), {cache:"no-store", headers:{Authorization:`Bearer ${token}`, Accept:"application/vnd.github+json"}});
+    if (r.status === 404) return null;
+    if (r.status === 401 || r.status === 403) throw Object.assign(new Error("auth"), {code:"auth"});
+    if (!r.ok) throw new Error("net");
+    const j = await r.json();
+    return {sha:j.sha, text:b64utf8(j.content)};
+  },
+  async put(token, file, text, sha){
+    const body = {message:"update", content:utf8b64(text)}; if (sha) body.sha = sha;
+    const r = await fetch(this.api(`contents/${file}`), {method:"PUT", headers:{Authorization:`Bearer ${token}`, Accept:"application/vnd.github+json", "Content-Type":"application/json"}, body:JSON.stringify(body)});
+    if (r.status === 409 || r.status === 422) throw Object.assign(new Error("conflict"), {code:"conflict"});
+    if (r.status === 401 || r.status === 403) throw Object.assign(new Error("auth"), {code:"auth"});
+    if (!r.ok) throw new Error("net");
+    const j = await r.json();
+    return j.content.sha;
+  },
+  async canWrite(token){
+    const r = await fetch(`https://api.github.com/repos/${HOST_OWNER}/${HOST_REPO}`, {cache:"no-store", headers:{Authorization:`Bearer ${token}`, Accept:"application/vnd.github+json"}});
+    if (!r.ok) return false;
+    const j = await r.json();
+    return !!(j.permissions && j.permissions.push);
+  }
+};
+const Remote = window.__MOCK_REMOTE__ || GitHubRemote;
+
+// ---------- device state ----------
+const DEV_KEY = LS_DEV + (window.__MOCK_DEVICE__ ? "-" + window.__MOCK_DEVICE__ : "");
+let DEV = {};
+try { DEV = JSON.parse(localStorage.getItem(DEV_KEY)) || {}; } catch(e){ DEV = {}; }
+DEV.tab = DEV.tab || "shop"; DEV.filters = DEV.filters || {shop:"all", tasks:"open"};
+const emptyData = () => ({v:1, members:[], shop:[], tasks:[], clean:[]});
+let D = DEV.cache || emptyData();
+let dataKey = null, remoteSha = DEV.sha || null, dirty = !!DEV.dirty;
+const saveDev = () => { DEV.cache = D; DEV.sha = remoteSha; DEV.dirty = dirty; try { localStorage.setItem(DEV_KEY, JSON.stringify(DEV)); } catch(e){} };
+
+// ---------- merge: per item, newest edit wins; deletes are kept as tombstones for a while ----------
+function mergeData(a, b){
+  const out = {v:1};
+  const cutoff = Date.now() - TOMBSTONE_DAYS*86400000;
+  for (const k of COLLS){
+    const map = new Map();
+    for (const x of (a[k]||[])) map.set(x.id, x);
+    for (const x of (b[k]||[])){ const y = map.get(x.id); if (!y || (x.u||0) > (y.u||0)) map.set(x.id, x); }
+    out[k] = [...map.values()].filter(x => !(x.del && (x.u||0) < cutoff));
+  }
+  return out;
+}
+const same = (a,b) => JSON.stringify(a) === JSON.stringify(b);
+const live = k => D[k].filter(x=>!x.del);
+const touch = x => { x.u = Date.now(); return x; };
+
+// ---------- sync ----------
+let syncing = false, again = false, syncState = "ok", pushTimer = null;
+function setSync(state){
+  syncState = state;
+  const el = $("#sync"); if (!el) return;
+  el.className = "sync" + (state==="busy" ? " busy" : state==="off" ? " off" : "");
+  $("#syncText").textContent = state==="busy" ? "يحفظ..." : state==="off" ? "بدون اتصال، بيتحفظ أول ما يرجع النت" : state==="auth" ? "مفتاح GitHub انتهى، افتحي الأهل > تحديث المفتاح" : "محفوظ ومتزامن";
+  if (state==="auth") el.className = "sync off";
+}
+async function pull(){
+  const got = await Remote.get(DEV.token, DATA_FILE);
+  if (!got) { remoteSha = null; return; }
+  if (got.sha === remoteSha && !dirty) return;
+  const remote = JSON.parse(await open_(dataKey, JSON.parse(got.text)));
+  const merged = mergeData(remote, D);
+  if (!same(merged, remote)) dirty = true;
+  const changed = !same(merged, D);
+  D = merged; remoteSha = got.sha;
+  if (changed) render();
+}
+async function push(){
+  const box = await seal(dataKey, JSON.stringify(D));
+  remoteSha = await Remote.put(DEV.token, DATA_FILE, JSON.stringify({v:1, ...box}), remoteSha);
+  dirty = false;
+}
+async function sync(){
+  if (!dataKey) return;
+  if (syncing) { again = true; return; }
+  syncing = true;
+  if (dirty) setSync("busy");
+  try {
+    for (let i=0; i<4; i++){
+      try { await pull(); if (dirty) await push(); break; }
+      catch(e){ if (e.code !== "conflict") throw e; }
+    }
+    setSync(dirty ? "off" : "ok");
+  } catch(e){
+    setSync(e.code === "auth" ? "auth" : "off");
+  } finally {
+    syncing = false; saveDev();
+    if (again) { again = false; sync(); }
+  }
+}
+function changed(){ dirty = true; saveDev(); render(); setSync("busy"); clearTimeout(pushTimer); pushTimer = setTimeout(sync, 700); }
+setInterval(()=>{ if (document.visibilityState === "visible") sync(); }, POLL_MS);
+document.addEventListener("visibilitychange", ()=>{ if (document.visibilityState === "visible") sync(); });
+window.addEventListener("online", sync);
+
+// ---------- gate: first-time setup, sign in, renew key ----------
+function showGate(html){
+  $("#gate").innerHTML = `<div class="card">${html}</div>`;
+  $("#gate").classList.remove("hidden");
+  ["#app","#fab","#tabs"].forEach(s=>$(s).classList.add("hidden"));
+  const f = $("#gate input"); if (f) setTimeout(()=>f.focus(), 50);
+}
+function showApp(){
+  $("#gate").classList.add("hidden"); $("#gate").innerHTML = "";
+  ["#app","#fab","#tabs"].forEach(s=>$(s).classList.remove("hidden"));
+  render(); setSync(dirty ? "off" : "ok");
+  if (!live("members").some(m=>m.id===DEV.me)) pickMe(true);
+}
+const loginHTML = () => `<h2>🏠 بيتنا</h2><p>اكتب كلمة سر البيت. بعدها هذا الجهاز يتذكرك.</p>
+  <form data-gate="login"><div class="field"><label for="g-pass">كلمة السر</label><input id="g-pass" name="pass" type="password" autocomplete="current-password" required></div>
+  <div class="err" id="g-err"></div><button class="btn" style="width:100%">دخول</button></form>
+  <button class="link" data-act="gate-renew">تحديث مفتاح GitHub (لصاحبة الموقع)</button>`;
+const tokenHelp = `<ol><li>من حساب hawiyapage: Settings ثم Developer settings ثم Fine-grained tokens.</li>
+  <li>Repository access: هذا المستودع فقط (${esc(HOST_REPO)}).</li><li>Permissions: Contents = Read and write.</li>
+  <li>انسخي المفتاح والصقيه هنا. ينحفظ مشفّر بكلمة السر، وما يشوفه أحد.</li></ol>`;
+const setupHTML = () => `<h2>إعداد بيتنا أول مرة</h2><p>اختاري كلمة سر للبيت، تعطينها لأهل البيت بس.</p>${tokenHelp}
+  <form data-gate="setup"><div class="field"><label for="g-pass">كلمة سر البيت (١٠ أحرف أو أكثر)</label><input id="g-pass" name="pass" type="password" autocomplete="new-password" minlength="10" required></div>
+  <div class="field"><label for="g-pass2">أعيديها</label><input id="g-pass2" name="pass2" type="password" autocomplete="new-password" required></div>
+  <div class="field"><label for="g-token">مفتاح GitHub</label><input id="g-token" name="token" type="password" autocomplete="off" spellcheck="false" required></div>
+  <div class="err" id="g-err"></div><button class="btn" style="width:100%">إعداد</button></form>`;
+const renewHTML = () => `<h2>تحديث مفتاح GitHub</h2><p>لما ينتهي المفتاح القديم. كلمة سر البيت تبقى نفسها.</p>${tokenHelp}
+  <form data-gate="renew"><div class="field"><label for="g-pass">كلمة سر البيت الحالية</label><input id="g-pass" name="pass" type="password" autocomplete="current-password" required></div>
+  <div class="field"><label for="g-token">المفتاح الجديد</label><input id="g-token" name="token" type="password" autocomplete="off" spellcheck="false" required></div>
+  <div class="err" id="g-err"></div><button class="btn" style="width:100%">حفظ المفتاح</button></form>
+  <button class="link" data-act="gate-login">رجوع</button>`;
+
+async function readKeyFile(){ const t = await Remote.getPublic(KEY_FILE); return t ? JSON.parse(t) : null; }
+
+async function unlock(pass, keyFile){
+  const tKey = await deriveKey(pass, unb64(keyFile.tsalt), false);
+  const token = await open_(tKey, keyFile.token);          // throws on a wrong password
+  const dKey = await deriveKey(pass, unb64(keyFile.dsalt), true);
+  return {token, dataKeyRaw: b64(await crypto.subtle.exportKey("raw", dKey))};
+}
+async function writeKeyFile(pass, token, dsaltB64){
+  const tsalt = crypto.getRandomValues(new Uint8Array(16));
+  const tKey = await deriveKey(pass, tsalt, false);
+  const file = {v:1, iter:ITER, tsalt:b64(tsalt), dsalt:dsaltB64, token: await seal(tKey, token)};
+  const existing = await Remote.get(token, KEY_FILE);
+  await Remote.put(token, KEY_FILE, JSON.stringify(file, null, 1), existing ? existing.sha : undefined);
+  return file;
+}
+async function gateSubmit(form){
+  const kind = form.dataset.gate, err = $("#g-err"), btn = form.querySelector("button");
+  const pass = form.pass.value;
+  err.textContent = ""; btn.disabled = true; const label = btn.textContent; btn.textContent = "لحظة...";
+  try {
+    if (kind === "login"){
+      const kf = await readKeyFile();
+      if (!kf) { showGate(setupHTML()); return; }
+      let creds;
+      try { creds = await unlock(pass, kf); } catch(e){ err.textContent = "كلمة السر غلط."; return; }
+      await start(creds);
+    } else if (kind === "setup"){
+      if (pass !== form.pass2.value) { err.textContent = "كلمتين السر مو نفس بعض."; return; }
+      const token = form.token.value.trim();
+      if (await readKeyFile()) { err.textContent = "الموقع معدّ من قبل. ادخلي بكلمة السر."; return; }
+      if (!(await Remote.canWrite(token))) { err.textContent = "المفتاح ما يقدر يكتب في المستودع. تأكدي من الصلاحيات."; return; }
+      const dsalt = b64(crypto.getRandomValues(new Uint8Array(16)));
+      const kf = await writeKeyFile(pass, token, dsalt);
+      const creds = await unlock(pass, kf);
+      await start(creds);
+    } else if (kind === "renew"){
+      const token = form.token.value.trim();
+      const kf = await readKeyFile();
+      if (!kf) { showGate(setupHTML()); return; }
+      if (!(await Remote.canWrite(token))) { err.textContent = "المفتاح الجديد ما يقدر يكتب في المستودع."; return; }
+      // Prove the password is the house password: it must open the shared data.
+      const dKey = await deriveKey(pass, unb64(kf.dsalt), true);
+      const got = await Remote.get(token, DATA_FILE);
+      if (got) { try { await open_(dKey, JSON.parse(got.text)); } catch(e){ err.textContent = "كلمة السر غلط."; return; } }
+      const nkf = await writeKeyFile(pass, token, kf.dsalt);
+      await start(await unlock(pass, nkf));
+    }
+  } catch(e){
+    err.textContent = "ما قدرت أوصل لـ GitHub. تأكدي من النت وحاولي مرة ثانية.";
+  } finally { btn.disabled = false; btn.textContent = label; }
+}
+async function start(creds){
+  DEV.token = creds.token; DEV.dataKey = creds.dataKeyRaw;
+  dataKey = await importDataKey(creds.dataKeyRaw);
+  saveDev();
+  const got = await Remote.get(DEV.token, DATA_FILE);
+  if (!got) { remoteSha = null; dirty = true; }
+  showApp();
+  await sync();
+}
+function lockDevice(){
+  if (!confirm("تقفلين هذا الجهاز؟ بيطلب كلمة السر مرة ثانية.")) return;
+  try { localStorage.removeItem(DEV_KEY); } catch(e){}
+  DEV = {tab:"shop", filters:{shop:"all",tasks:"open"}}; D = emptyData(); dataKey = null; remoteSha = null; dirty = false;
+  boot();
+}
+async function boot(){
+  if (DEV.token && DEV.dataKey){
+    dataKey = await importDataKey(DEV.dataKey);
+    showApp(); sync(); return;
+  }
+  showGate(`<p>لحظة...</p>`);
+  try { showGate((await readKeyFile()) ? loginHTML() : setupHTML()); }
+  catch(e){ showGate(`<h2>🏠 بيتنا</h2><p>ما قدرت أفتح الموقع. تأكدي من النت.</p><button class="btn" data-act="gate-retry">حاول مرة ثانية</button>`); }
+}
+
+// ---------- rendering ----------
+const member = id => D.members.find(x=>x.id===id && !x.del);
+const mName = id => member(id)?.name || "بدون";
+const mColor = id => member(id)?.color || "#bbb";
+function render(){
+  if (!dataKey) return;
+  $("#meBtn").innerHTML = `<span class="dot" style="background:${esc(mColor(DEV.me))}"></span>أنا: ${esc(member(DEV.me) ? mName(DEV.me) : "اختاري")} ▾`;
+  $("#tabs").innerHTML = TABS.map(t=>`<button data-tab="${t.id}" class="${DEV.tab===t.id?"on":""}"><span class="ic">${t.ic}</span>${t.t}</button>`).join("");
+  const views = {shop:viewShop,tasks:viewTasks,clean:viewClean,family:viewFamily};
+  $("#main").innerHTML = summary() + views[DEV.tab]();
+}
+
+function cleanStatus(c){
+  const next = addDays(c.last || todayISO(), c.every);
+  const diff = daysBetween(todayISO(), next);
+  if (diff < 0) return {next,diff,cls:"late",t:`متأخر ${-diff} ${-diff===1?"يوم":"أيام"}`};
+  if (diff === 0) return {next,diff,cls:"urgent",t:"اليوم"};
+  if (diff === 1) return {next,diff,cls:"soft",t:"بكرة"};
+  return {next,diff,cls:"soft",t:`بعد ${diff} أيام`};
+}
+
+function summary(){
+  const needs = live("shop").filter(x=>!x.done).length;
+  const myTasks = live("tasks").filter(x=>!x.done && x.who===DEV.me).length;
+  const cleanDue = live("clean").filter(c=>cleanStatus(c).diff<=0).length;
+  return `<div class="summary">
+    <button class="stat" data-tab="shop"><b>${needs}</b><span>نواقص</span></button>
+    <button class="stat" data-tab="tasks"><b>${myTasks}</b><span>مهامي</span></button>
+    <button class="stat" data-tab="clean"><b>${cleanDue}</b><span>تنظيف اليوم</span></button>
+  </div>`;
+}
+
+function chips(kind, opts){
+  return `<div class="chips">${opts.map(o=>`<button class="chip ${DEV.filters[kind]===o.v?"on":""}" data-filter="${kind}" data-v="${esc(o.v)}">${esc(o.t)}</button>`).join("")}</div>`;
+}
+
+function viewShop(){
+  const f = DEV.filters.shop;
+  let open = live("shop").filter(x=>!x.done);
+  if (f==="urgent") open = open.filter(x=>x.urgent);
+  else if (f!=="all") open = open.filter(x=>x.cat===f);
+  const bought = live("shop").filter(x=>x.done);
+  const usedCats = CATS.filter(c=>live("shop").some(x=>!x.done && x.cat===c));
+  let html = `<div class="section-head"><h2>النواقص والمقاضي</h2></div>
+    <form class="quick" data-quick="shop"><input name="q" placeholder="وش ناقص؟ اكتب واضغط إضافة" autocomplete="off" aria-label="إضافة غرض سريع"><button class="btn">إضافة</button></form>
+    ${chips("shop",[{v:"all",t:"الكل"},{v:"urgent",t:"⚡ ضروري"},...usedCats.map(c=>({v:c,t:c}))])}`;
+  if (!open.length) html += `<div class="empty">ما فيه نواقص 👌</div>`;
+  else {
+    const groups = {};
+    open.sort((a,b)=>(b.urgent-a.urgent)||(b.at-a.at)).forEach(x=>{(groups[x.cat]=groups[x.cat]||[]).push(x);});
+    CATS.filter(c=>groups[c]).forEach(c=>{
+      html += `<div class="group-title">${esc(c)} (${groups[c].length})</div><div class="list">${groups[c].map(shopItem).join("")}</div>`;
+    });
+  }
+  if (bought.length){
+    html += `<div class="section-head" style="margin-top:18px"><div class="group-title" style="margin:0">المشترى (${bought.length})</div>
+      <button class="btn ghost small" data-act="clear-bought">مسح المشترى</button></div>
+      <div class="list">${bought.map(shopItem).join("")}</div>`;
+  }
+  return html;
+}
+function shopItem(x){
+  return `<div class="item ${x.done?"done":""}">
+    <button class="check" data-act="toggle" data-kind="shop" data-id="${x.id}" aria-label="${x.done?"رجّعه للنواقص":"تم الشراء"}">${x.done?"✓":""}</button>
+    <div class="body"><div class="title">${esc(x.name)}${x.qty?` <span class="tag soft" style="margin-inline-start:4px">${esc(x.qty)}</span>`:""}</div>
+      <div class="meta">${x.urgent&&!x.done?`<span class="tag urgent">⚡ ضروري</span>`:""}<span><span class="dot" style="background:${esc(mColor(x.by))};width:8px;height:8px"></span> أضافه ${esc(mName(x.by))}</span></div></div>
+    <button class="icon-btn" data-act="edit" data-kind="shop" data-id="${x.id}" aria-label="تعديل">✏️</button>
+  </div>`;
+}
+
+function viewTasks(){
+  const f = DEV.filters.tasks;
+  let list = live("tasks");
+  if (f==="open") list = list.filter(x=>!x.done);
+  else if (f==="mine") list = list.filter(x=>!x.done && x.who===DEV.me);
+  else if (f==="done") list = list.filter(x=>x.done);
+  list.sort((a,b)=>(a.done-b.done)||((a.due||"9999").localeCompare(b.due||"9999")));
+  let html = `<div class="section-head"><h2>المهام</h2></div>
+    <form class="quick" data-quick="tasks"><input name="q" placeholder="مهمة جديدة (تنضاف لك)" autocomplete="off" aria-label="إضافة مهمة سريعة"><button class="btn">إضافة</button></form>
+    ${chips("tasks",[{v:"open",t:"المفتوحة"},{v:"mine",t:"مهامي"},{v:"all",t:"الكل"},{v:"done",t:"المنجزة"}])}`;
+  if (!list.length) return html + `<div class="empty">ما فيه مهام هنا</div>`;
+  return html + `<div class="list">${list.map(taskItem).join("")}</div>`;
+}
+function taskItem(x){
+  let due = "";
+  if (x.due){
+    const d = daysBetween(todayISO(), x.due);
+    const cls = x.done ? "soft" : d<0 ? "late" : d===0 ? "urgent" : "soft";
+    const t = d<0 ? `متأخرة · ${fmtDate(x.due)}` : d===0 ? "اليوم" : d===1 ? "بكرة" : fmtDate(x.due);
+    due = `<span class="tag ${cls}">${esc(t)}</span>`;
+  }
+  return `<div class="item ${x.done?"done":""}">
+    <button class="check" data-act="toggle" data-kind="tasks" data-id="${x.id}" aria-label="${x.done?"رجّعها مفتوحة":"تمت"}">${x.done?"✓":""}</button>
+    <div class="body"><div class="title">${esc(x.title)}</div>
+      <div class="meta">${due}<span><span class="dot" style="background:${esc(mColor(x.who))};width:8px;height:8px"></span> ${esc(mName(x.who))}</span>${x.note?`<span>${esc(x.note)}</span>`:""}</div></div>
+    <button class="icon-btn" data-act="edit" data-kind="tasks" data-id="${x.id}" aria-label="تعديل">✏️</button>
+  </div>`;
+}
+
+function viewClean(){
+  const list = live("clean").map(c=>({c,s:cleanStatus(c)})).sort((a,b)=>a.s.diff-b.s.diff);
+  const due = list.filter(x=>x.s.diff<=0), later = list.filter(x=>x.s.diff>0);
+  let html = `<div class="section-head"><h2>جدول التنظيف</h2></div>`;
+  if (!list.length) return html + `<div class="empty">أضيفي أول مهمة تنظيف من زر +</div>`;
+  if (due.length) html += `<div class="group-title">مطلوب اليوم (${due.length})</div><div class="list">${due.map(cleanItem).join("")}</div>`;
+  else html += `<div class="empty">كل شي نظيف اليوم ✨</div>`;
+  if (later.length) html += `<div class="group-title">الجاي</div><div class="list">${later.map(cleanItem).join("")}</div>`;
+  return html;
+}
+function cleanItem({c,s}){
+  const freq = FREQ.find(f=>f.d===c.every)?.t || `كل ${c.every} أيام`;
+  return `<div class="item">
+    <button class="check" data-act="clean-done" data-id="${c.id}" aria-label="تم التنظيف"></button>
+    <div class="body"><div class="title">${esc(c.title)}</div>
+      <div class="meta"><span class="tag ${s.cls}">${esc(s.t)}</span><span>${esc(freq)}</span>
+      <span><span class="dot" style="background:${esc(mColor(c.who))};width:8px;height:8px"></span> ${esc(mName(c.who))}${c.rotate?" · بالدور":""}</span>
+      ${c.last?`<span>آخر مرة ${esc(fmtDate(c.last))}</span>`:""}</div></div>
+    <button class="icon-btn" data-act="edit" data-kind="clean" data-id="${c.id}" aria-label="تعديل">✏️</button>
+  </div>`;
+}
+
+function viewFamily(){
+  const ms = live("members");
+  return `<div class="section-head"><h2>أهل البيت</h2></div>
+    ${ms.length ? `<div class="list">${ms.map(m=>{
+      const open = live("tasks").filter(t=>!t.done && t.who===m.id).length;
+      const cl = live("clean").filter(c=>c.who===m.id).length;
+      return `<div class="item"><span class="dot" style="background:${esc(m.color)};width:28px;height:28px"></span>
+        <div class="body"><div class="title">${esc(m.name)}${m.id===DEV.me?` <span class="tag soft">أنا</span>`:""}</div>
+        <div class="meta"><span>${open} مهام مفتوحة</span><span>${cl} مهام تنظيف</span></div></div>
+        <button class="icon-btn" data-act="edit" data-kind="members" data-id="${m.id}" aria-label="تعديل">✏️</button></div>`;
+    }).join("")}</div>` : `<div class="empty">أضيفي أهل البيت من زر +</div>`}
+    <div class="group-title" style="margin-top:22px">هذا الجهاز</div>
+    <div class="list">
+      <div class="item"><div class="body"><div class="title">قفل هذا الجهاز</div>
+        <div class="meta"><span>يمسح الدخول من هذا الجوال، والبيانات تبقى عند البقية</span></div></div>
+        <button class="btn danger small" data-act="lock">قفل</button></div>
+      <div class="item"><div class="body"><div class="title">تحديث مفتاح GitHub</div>
+        <div class="meta"><span>لما يطلع تنبيه إن المفتاح انتهى</span></div></div>
+        <button class="btn ghost small" data-act="gate-renew">تحديث</button></div>
+    </div>`;
+}
+
+// ---------- sheets (add / edit) ----------
+function memberOptions(sel){ return live("members").map(m=>`<option value="${m.id}" ${m.id===sel?"selected":""}>${esc(m.name)}</option>`).join(""); }
+function openSheet(kind, id){
+  const isNew = !id;
+  const x = isNew ? null : D[kind].find(i=>i.id===id && !i.del);
+  if (!isNew && !x) return;
+  if (kind!=="members" && kind!=="shop" && !live("members").length){ toast("أضيفي أهل البيت أول من تبويب الأهل"); return; }
+  let title, fields;
+  if (kind==="shop"){
+    title = isNew ? "غرض جديد" : "تعديل الغرض";
+    fields = `<div class="field"><label for="f-name">الغرض</label><input id="f-name" name="name" required value="${esc(x?.name)}"></div>
+      <div class="row2"><div class="field"><label for="f-qty">الكمية</label><input id="f-qty" name="qty" placeholder="مثلاً ٢ كيلو" value="${esc(x?.qty)}"></div>
+      <div class="field"><label for="f-cat">القسم</label><select id="f-cat" name="cat">${CATS.map(c=>`<option ${c===(x?.cat||"أخرى")?"selected":""}>${esc(c)}</option>`).join("")}</select></div></div>
+      <label class="switch"><input type="checkbox" name="urgent" ${x?.urgent?"checked":""}> ⚡ ضروري</label>`;
+  } else if (kind==="tasks"){
+    title = isNew ? "مهمة جديدة" : "تعديل المهمة";
+    fields = `<div class="field"><label for="f-title">المهمة</label><input id="f-title" name="title" required value="${esc(x?.title)}"></div>
+      <div class="row2"><div class="field"><label for="f-who">مين يسويها</label><select id="f-who" name="who">${memberOptions(x?.who||DEV.me)}</select></div>
+      <div class="field"><label for="f-due">الموعد</label><input id="f-due" type="date" name="due" value="${esc(x?.due)}"></div></div>
+      <div class="field"><label for="f-note">ملاحظة</label><textarea id="f-note" name="note" rows="2">${esc(x?.note)}</textarea></div>`;
+  } else if (kind==="clean"){
+    title = isNew ? "تنظيف جديد" : "تعديل التنظيف";
+    fields = `<div class="field"><label for="f-title">وش ينظف</label><input id="f-title" name="title" required placeholder="مثلاً المطبخ" value="${esc(x?.title)}"></div>
+      <div class="row2"><div class="field"><label for="f-every">كل كم</label><select id="f-every" name="every">${FREQ.map(f=>`<option value="${f.d}" ${f.d===(x?.every||7)?"selected":""}>${f.t}</option>`).join("")}</select></div>
+      <div class="field"><label for="f-who">عليه الدور</label><select id="f-who" name="who">${memberOptions(x?.who||DEV.me)}</select></div></div>
+      <div class="field"><label for="f-last">آخر مرة انتظف</label><input id="f-last" type="date" name="last" value="${esc(x?.last||todayISO())}"></div>
+      <label class="switch"><input type="checkbox" name="rotate" ${x?.rotate?"checked":""}> الدور ينتقل للي بعده بعد كل مرة</label>`;
+  } else {
+    title = isNew ? "فرد جديد" : "تعديل الفرد";
+    const col = x?.color || COLORS[live("members").length % COLORS.length];
+    fields = `<div class="field"><label for="f-name">الاسم</label><input id="f-name" name="name" required value="${esc(x?.name)}"></div>
+      <div class="field"><label>اللون</label><div class="colors">${COLORS.map(c=>`<button type="button" data-color="${c}" class="${c===col?"on":""}" style="background:${c}" aria-label="لون"></button>`).join("")}</div>
+      <input type="hidden" name="color" value="${col}"></div>`;
+  }
+  const canDelete = !isNew && !(kind==="members" && live("members").length<=1);
+  $("#overlay").innerHTML = `<div class="sheet-wrap" data-act="close-bg"><form class="sheet" data-sheet="${kind}" data-id="${id||""}">
+    <h3>${title}</h3>${fields}
+    <div class="sheet-actions">${canDelete?`<button type="button" class="btn danger" data-act="delete">حذف</button>`:"<span></span>"}
+    <div class="grow"><button type="button" class="btn ghost" data-act="close">إلغاء</button><button class="btn">حفظ</button></div></div>
+  </form></div>`;
+  const first = $("#overlay input:not([type=hidden]):not([type=checkbox])"); if (first) setTimeout(()=>first.focus(),50);
+}
+function closeSheet(){ $("#overlay").innerHTML = ""; }
+
+function submitSheet(form){
+  const kind = form.dataset.sheet, id = form.dataset.id;
+  const fd = new FormData(form); const g = k => (fd.get(k)||"").toString().trim();
+  let data;
+  if (kind==="shop") data = {name:g("name"),qty:g("qty"),cat:g("cat")||"أخرى",urgent:fd.has("urgent")};
+  else if (kind==="tasks") data = {title:g("title"),who:g("who"),due:g("due"),note:g("note")};
+  else if (kind==="clean") data = {title:g("title"),every:+g("every")||7,who:g("who"),last:g("last"),rotate:fd.has("rotate")};
+  else data = {name:g("name"),color:g("color")};
+  if (!(data.name||data.title)) return;
+  if (id){ touch(Object.assign(D[kind].find(i=>i.id===id), data)); toast("انحفظ"); }
+  else {
+    const base = {id:uid(),at:Date.now()};
+    if (kind==="shop") Object.assign(base,{by:DEV.me,done:false});
+    if (kind==="tasks") Object.assign(base,{done:false});
+    const item = touch(Object.assign(base,data));
+    if (kind==="members") { D.members.push(item); if (!member(DEV.me)) DEV.me = item.id; }
+    else D[kind].unshift(item);
+    toast("انضاف");
+  }
+  closeSheet(); changed();
+}
+
+let undoFn = null, toastTimer = null;
+function toast(msg, undo){
+  undoFn = undo || null;
+  let el = document.querySelector(".toast"); if (el) el.remove();
+  el = document.createElement("div"); el.className="toast"; el.setAttribute("role","status");
+  el.innerHTML = `<span>${esc(msg)}</span>${undo?`<button data-act="undo">تراجع</button>`:""}`;
+  document.body.appendChild(el);
+  clearTimeout(toastTimer); toastTimer = setTimeout(()=>{ el.remove(); undoFn=null; }, 4000);
+}
+
+function pickMe(first){
+  const ms = live("members");
+  $("#overlay").innerHTML = `<div class="sheet-wrap" ${first?"":`data-act="close-bg"`}><div class="sheet"><h3>مين أنتِ؟</h3>
+    ${ms.length ? `<div class="list">${ms.map(m=>`<button class="item" data-act="set-me" data-id="${m.id}" style="border:0;text-align:start">
+      <span class="dot" style="background:${esc(m.color)};width:24px;height:24px"></span><span class="title">${esc(m.name)}</span>${m.id===DEV.me?`<span class="tag ok" style="margin-inline-start:auto">الحين</span>`:""}</button>`).join("")}</div>` : ""}
+    <form data-addme style="display:flex;gap:8px;margin-top:12px"><input name="n" placeholder="${ms.length?"أو أضيفي اسمك":"اكتبي اسمك"}" aria-label="اسمك" style="flex:1;min-width:0;border:1px solid var(--line);border-radius:10px;padding:10px 12px"><button class="btn">إضافة</button></form>
+    <p style="font-size:.8rem;color:var(--muted)">الاختيار ينحفظ على هذا الجوال، عشان الإضافات تنكتب باسمك.</p></div></div>`;
+}
+
+// ---------- events ----------
+document.addEventListener("click", e=>{
+  const t = e.target.closest("[data-tab],[data-act],[data-filter],[data-color]");
+  if (!t) return;
+  if (t.dataset.tab){ DEV.tab = t.dataset.tab; saveDev(); render(); window.scrollTo(0,0); return; }
+  if (t.dataset.filter){ DEV.filters[t.dataset.filter] = t.dataset.v; saveDev(); render(); return; }
+  if (t.dataset.color){ t.parentElement.querySelectorAll("button").forEach(b=>b.classList.remove("on")); t.classList.add("on");
+    t.closest("form").querySelector("[name=color]").value = t.dataset.color; return; }
+  const act = t.dataset.act, id = t.dataset.id, kind = t.dataset.kind;
+  if (act==="close-bg" && e.target!==t) return;
+  switch(act){
+    case "toggle": { const x = D[kind].find(i=>i.id===id); x.done=!x.done; touch(x); changed();
+      toast(x.done ? (kind==="shop"?"تم الشراء":"تمت") : "رجعت", ()=>{x.done=!x.done;touch(x);changed();}); break; }
+    case "clean-done": { const c = D.clean.find(i=>i.id===id); const prev = {last:c.last,who:c.who};
+      c.last = todayISO();
+      const ms = live("members");
+      if (c.rotate && ms.length>1){ const i = ms.findIndex(m=>m.id===c.who); c.who = ms[(i+1)%ms.length].id; }
+      touch(c); changed(); toast(`تم تنظيف ${c.title}${c.rotate?` · الدور الجاي على ${mName(c.who)}`:""}`, ()=>{Object.assign(c,prev);touch(c);changed();}); break; }
+    case "edit": openSheet(kind,id); break;
+    case "close": case "close-bg": closeSheet(); break;
+    case "delete": { const f = t.closest("form"); const k = f.dataset.sheet, did = f.dataset.id;
+      const x = D[k].find(i=>i.id===did); x.del = true; touch(x);
+      if (k==="members" && DEV.me===did) DEV.me = live("members")[0]?.id;
+      closeSheet(); changed(); toast("انحذف", ()=>{x.del=false;touch(x);changed();}); break; }
+    case "clear-bought": { const xs = live("shop").filter(x=>x.done); xs.forEach(x=>{x.del=true;touch(x);}); changed();
+      toast("انمسح المشترى", ()=>{xs.forEach(x=>{x.del=false;touch(x);});changed();}); break; }
+    case "set-me": DEV.me = id; saveDev(); closeSheet(); render(); break;
+    case "lock": lockDevice(); break;
+    case "gate-renew": closeSheet(); showGate(renewHTML()); break;
+    case "gate-login": DEV.token && DEV.dataKey ? showApp() : showGate(loginHTML()); break;
+    case "gate-retry": boot(); break;
+    case "undo": if (undoFn) { undoFn(); undoFn=null; } t.parentElement.remove(); break;
+  }
+});
+document.addEventListener("submit", e=>{
+  e.preventDefault();
+  const f = e.target;
+  if (f.dataset.gate){ gateSubmit(f); return; }
+  if (f.dataset.sheet){ submitSheet(f); return; }
+  if (f.hasAttribute("data-addme")){
+    const n = f.n.value.trim(); if (!n) return;
+    const item = touch({id:uid(), name:n, color:COLORS[live("members").length % COLORS.length], at:Date.now()});
+    D.members.push(item); DEV.me = item.id; closeSheet(); changed(); return;
+  }
+  if (f.dataset.quick){
+    const v = f.q.value.trim(); if (!v) return;
+    if (f.dataset.quick==="shop") D.shop.unshift(touch({id:uid(),name:v,qty:"",cat:"أخرى",urgent:false,by:DEV.me,done:false,at:Date.now()}));
+    else D.tasks.unshift(touch({id:uid(),title:v,who:DEV.me,due:"",note:"",done:false,at:Date.now()}));
+    changed(); toast("انضاف"); const inp = document.querySelector(`form[data-quick=${f.dataset.quick}] input`); if (inp) inp.focus();
+  }
+});
+document.addEventListener("keydown", e=>{ if (e.key==="Escape") closeSheet(); });
+$("#meBtn").addEventListener("click", ()=>pickMe(false));
+$("#fab").addEventListener("click", ()=>openSheet(DEV.tab==="family"?"members":DEV.tab));
+
+boot();
+})();
+</script>
+</body>
+</html>
