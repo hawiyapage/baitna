@@ -87,6 +87,7 @@ svg{display:block}
 .clean{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
 .c-card{background:var(--surface);border:1px solid var(--hair);border-radius:var(--r);padding:14px;display:flex;flex-direction:column;gap:10px}
 .c-top{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.c-top .whos{display:flex;flex-wrap:wrap;gap:2px 8px;justify-content:flex-end;min-width:0}
 .ring{--p:60;--c:var(--sage);width:44px;height:44px;border-radius:50%;flex:none;
   background:conic-gradient(var(--c) calc(var(--p)*1%), var(--hair) 0);display:grid;place-items:center}
 .ring span{width:34px;height:34px;border-radius:50%;background:var(--surface);display:grid;place-items:center;font-size:.7rem;font-weight:700}
@@ -641,7 +642,7 @@ function cleanItem({c,s}){
   const label = late ? "!" : s.diff===0 ? "اليوم" : s.diff===1 ? "بكرة" : String(s.diff);
   const subTxt = late || s.diff>1 ? `${s.t} · ${freq}` : freq;
   return `<div class="c-card ${late?"late":""}">
-    <div class="c-top"><div class="ring" style="--p:${pct};${late?"--c:var(--clay)":""}" title="${esc(s.t)}"><span>${esc(label)}</span></div>${whoChip(c.who)}</div>
+    <div class="c-top"><div class="ring" style="--p:${pct};${late?"--c:var(--clay)":""}" title="${esc(s.t)}"><span>${esc(label)}</span></div><div class="whos">${whoChips(taskWho(c))}</div></div>
     <button class="r-body" data-act="edit" data-kind="clean" data-id="${c.id}" aria-label="تعديل ${esc(c.title)}"><h3>${esc(c.title)}</h3><div class="sub">${esc(subTxt)}${c.rotate?" · بالدور":""}</div></button>
     <button class="c-btn" data-act="clean-done" data-id="${c.id}">نظفته</button>
   </div>`;
@@ -653,7 +654,7 @@ function viewFamily(){
   return `<div class="sec-title"><h2>أهل البيت</h2><span>اضغطي على أي اسم عشان تعدلينه</span></div>
     ${ms.length ? `<div class="group">${ms.map(m=>{
       const open = live("tasks").filter(t=>!t.done && taskWho(t).includes(m.id)).length;
-      const cl = live("clean").filter(c=>c.who===m.id).length;
+      const cl = live("clean").filter(c=>taskWho(c).includes(m.id)).length;
       return `<div class="row"><span class="avatar" style="width:36px;height:36px;background:color-mix(in srgb, ${esc(m.color)} 14%, #fff);color:${esc(m.color)}">${esc(m.name.trim().charAt(0))}</span>
         <button class="r-body" data-act="edit" data-kind="members" data-id="${m.id}"><div class="name">${esc(m.name)}${m.id===DEV.me?` <span class="tag soft">أنتِ</span>`:""}</div>
         <div class="sub"><span>${open} مهام مفتوحة</span><span>${cl} تنظيف</span></div></button></div>`;
@@ -666,6 +667,10 @@ function viewFamily(){
     </div>`;
 }
 // ---------- sheets (add / edit) ----------
+function peoplePicker(label, selected){
+  return `<div class="field"><label>${label}</label><div class="picks">${live("members").map(m=>
+    `<label class="pick"><input type="checkbox" name="who" value="${m.id}" ${selected.includes(m.id)?"checked":""}><span><b style="background:${esc(m.color)}"></b>${esc(m.name)}</span></label>`).join("")}</div></div>`;
+}
 function memberOptions(sel){ return live("members").map(m=>`<option value="${m.id}" ${m.id===sel?"selected":""}>${esc(m.name)}</option>`).join(""); }
 function openSheet(kind, id){
   const isNew = !id;
@@ -682,19 +687,16 @@ function openSheet(kind, id){
   } else if (kind==="tasks"){
     title = isNew ? "مهمة جديدة" : "تعديل المهمة";
     fields = `<div class="field"><label for="f-title">المهمة</label><input id="f-title" name="title" required value="${esc(x?.title)}"></div>
-      <div class="field"><label>مين يسويها (اختاري واحد أو أكثر)</label><div class="picks">${live("members").map(m=>{
-        const on = (x ? taskWho(x) : [DEV.me]).includes(m.id);
-        return `<label class="pick"><input type="checkbox" name="who" value="${m.id}" ${on?"checked":""}><span><b style="background:${esc(m.color)}"></b>${esc(m.name)}</span></label>`;
-      }).join("")}</div></div>
+      ${peoplePicker("مين يسويها (اختاري واحد أو أكثر)", x ? taskWho(x) : [DEV.me])}
       <div class="field"><label for="f-due">الموعد</label><input id="f-due" type="date" name="due" value="${esc(x?.due)}"></div>
       <div class="field"><label for="f-note">ملاحظة</label><textarea id="f-note" name="note" rows="2">${esc(x?.note)}</textarea></div>`;
   } else if (kind==="clean"){
     title = isNew ? "تنظيف جديد" : "تعديل التنظيف";
     fields = `<div class="field"><label for="f-title">وش ينظف</label><input id="f-title" name="title" required placeholder="مثلاً المطبخ" value="${esc(x?.title)}"></div>
-      <div class="row2"><div class="field"><label for="f-every">كل كم</label><select id="f-every" name="every">${FREQ.map(f=>`<option value="${f.d}" ${f.d===(x?.every||7)?"selected":""}>${f.t}</option>`).join("")}</select></div>
-      <div class="field"><label for="f-who">عليه الدور</label><select id="f-who" name="who">${memberOptions(x?.who||DEV.me)}</select></div></div>
+      ${peoplePicker("عليه الدور (واحد أو أكثر)", x ? taskWho(x) : [DEV.me])}
+      <div class="field"><label for="f-every">كل كم</label><select id="f-every" name="every">${FREQ.map(f=>`<option value="${f.d}" ${f.d===(x?.every||7)?"selected":""}>${f.t}</option>`).join("")}</select></div>
       <div class="field"><label for="f-last">آخر مرة انتظف</label><input id="f-last" type="date" name="last" value="${esc(x?.last||todayISO())}"></div>
-      <label class="switch"><input type="checkbox" name="rotate" ${x?.rotate?"checked":""}> الدور ينتقل للي بعده بعد كل مرة</label>`;
+      <label class="switch"><input type="checkbox" name="rotate" ${x?.rotate?"checked":""}> الدور ينتقل للي بعدهم بعد كل مرة</label>`;
   } else {
     title = isNew ? "فرد جديد" : "تعديل الفرد";
     const col = x?.color || COLORS[live("members").length % COLORS.length];
@@ -718,7 +720,7 @@ function submitSheet(form){
   let data;
   if (kind==="shop") data = {name:g("name"),qty:g("qty"),cat:g("cat")||"أخرى",urgent:fd.has("urgent")};
   else if (kind==="tasks") data = {title:g("title"),who:fd.getAll("who").map(String),due:g("due"),note:g("note")};
-  else if (kind==="clean") data = {title:g("title"),every:+g("every")||7,who:g("who"),last:g("last"),rotate:fd.has("rotate")};
+  else if (kind==="clean") data = {title:g("title"),every:+g("every")||7,who:fd.getAll("who").map(String),last:g("last"),rotate:fd.has("rotate")};
   else data = {name:g("name"),color:g("color")};
   if (!(data.name||data.title)) return;
   if (id){ touch(Object.assign(D[kind].find(i=>i.id===id), data)); toast("انحفظ"); }
@@ -769,8 +771,14 @@ document.addEventListener("click", e=>{
     case "clean-done": { const c = D.clean.find(i=>i.id===id); const prev = {last:c.last,who:c.who};
       c.last = todayISO();
       const ms = live("members");
-      if (c.rotate && ms.length>1){ const i = ms.findIndex(m=>m.id===c.who); c.who = ms[(i+1)%ms.length].id; }
-      touch(c); changed(); toast(`تم تنظيف ${c.title}${c.rotate?` · الدور الجاي على ${mName(c.who)}`:""}`, ()=>{Object.assign(c,prev);touch(c);changed();}); break; }
+      const cur = taskWho(c).filter(id=>ms.some(m=>m.id===id));
+      if (c.rotate && ms.length>1 && cur.length && cur.length < ms.length){
+        // The list is kept in turn order (the form saves family order), so the turn goes on after its last person.
+        const last = ms.findIndex(m=>m.id===cur[cur.length-1]);
+        c.who = Array.from({length:cur.length}, (_,k)=>ms[(last+1+k)%ms.length].id);
+      }
+      const names = taskWho(c).map(mName).join(" و");
+      touch(c); changed(); toast(`تم تنظيف ${c.title}${c.rotate&&names?` · الدور الجاي على ${names}`:""}`, ()=>{Object.assign(c,prev);touch(c);changed();}); break; }
     case "edit": openSheet(kind,id); break;
     case "close": case "close-bg": closeSheet(); break;
     case "delete": { const f = t.closest("form"); const k = f.dataset.sheet, did = f.dataset.id;
