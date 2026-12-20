@@ -856,10 +856,29 @@ document.addEventListener("submit", e=>{
   }
   if (f.dataset.quick){
     const v = f.q.value.trim(); if (!v) return;
-    if (f.dataset.quick==="shop") D.shop.unshift(touch({id:uid(),name:v,qty:"",cat:"أخرى",urgent:false,by:DEV.me,done:false,at:Date.now()}));
-    else D.tasks.unshift(touch({id:uid(),title:v,who:[DEV.me],due:"",note:"",done:false,at:Date.now()}));
-    changed(); toast("انضاف"); const inp = document.querySelector(`form[data-quick=${f.dataset.quick}] input`); if (inp) inp.focus();
+    quickAdd(f.dataset.quick, [v]); f.q.value = "";
   }
+});
+// Quick add: one line, or a whole pasted list (a checklist from Notes or WhatsApp) at once.
+const cleanLine = l => l.replace(/^\s*(?:[-*•·▪◦]\s*)?(?:\[[ xX✓]?\]\s*)?(?:[0-9٠-٩]+[.)\-]\s*)?/, "").trim();
+function quickAdd(kind, lines){
+  const have = new Set((kind==="shop" ? live("shop").filter(x=>!x.done).map(x=>x.name) : live("tasks").filter(x=>!x.done).map(x=>x.title)).map(t=>t.trim()));
+  const names = [...new Set(lines.map(cleanLine).filter(Boolean))].filter(n=>!have.has(n));
+  if (!names.length){ toast("موجودة بالقائمة"); return; }
+  const now = Date.now();
+  names.slice().reverse().forEach((v,i) => {
+    if (kind==="shop") D.shop.unshift(touch({id:uid(),name:v,qty:"",cat:"أخرى",urgent:false,by:DEV.me,done:false,at:now+i}));
+    else D.tasks.unshift(touch({id:uid(),title:v,who:[DEV.me],due:"",note:"",done:false,at:now+i}));
+  });
+  changed(); toast(names.length===1 ? "انضاف" : `انضاف ${names.length}`);
+  const inp = document.querySelector(`form[data-quick=${kind}] input`); if (inp) { inp.value = ""; inp.focus(); }
+}
+document.addEventListener("paste", e => {
+  const inp = e.target.closest && e.target.closest("form[data-quick] input"); if (!inp) return;
+  const text = (e.clipboardData || window.clipboardData).getData("text");
+  const lines = text.split(/\r?\n/).filter(l=>cleanLine(l));
+  if (lines.length < 2) return;                      // a single line pastes as usual
+  e.preventDefault(); quickAdd(inp.form.dataset.quick, lines);
 });
 document.addEventListener("keydown", e=>{ if (e.key==="Escape") closeSheet(); });
 $("#meBtn").addEventListener("click", ()=>pickMe(false));
