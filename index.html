@@ -73,6 +73,13 @@ svg{display:block}
 .who{display:inline-flex;align-items:center;gap:4px}
 .who{font-size:.78rem;color:var(--soft);white-space:nowrap}
 .who b{width:8px;height:8px;border-radius:50%;display:inline-block}
+.picks{display:flex;flex-wrap:wrap;gap:8px}
+.pick{position:relative}
+.pick input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.pick span{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--hair);border-radius:999px;padding:7px 14px;font-size:.9rem;background:#fff}
+.pick span b{width:9px;height:9px;border-radius:50%;display:inline-block}
+.pick input:checked + span{background:var(--ink);border-color:var(--ink);color:#fff}
+.pick input:focus-visible + span{outline:2px solid var(--sage)}
 .more{border:0;background:none;color:#c4bbb0;padding:4px;flex:none}
 .empty{text-align:center;color:var(--soft);padding:26px 10px;background:var(--surface);border-radius:var(--r);border:1px dashed var(--hair);margin-bottom:14px}
 
@@ -507,6 +514,9 @@ const ICON = {
 };
 const icon = (k, size=20, stroke=1.9) => ICON[k].replace(/ZZ/g, size).replace(/SS/g, stroke);
 const CAT_COLOR = {"خضار وفواكه":"var(--sage)","ألبان وبيض":"var(--sky)","لحوم ودجاج":"var(--clay)","مخبز":"var(--sand)","معلبات وتموين":"#9b7e6b","منظفات":"#7d8fa3","مستلزمات بيت":"#a08aa8","أخرى":"#c4bbb0"};
+const taskWho = x => Array.isArray(x.who) ? x.who : (x.who ? [x.who] : []);
+const isMine = x => taskWho(x).includes(DEV.me);
+const whoChips = ids => ids.length ? ids.map(whoChip).join("") : `<span class="who"><b style="background:#c4bbb0"></b>أي أحد</span>`;
 const whoChip = id => `<span class="who"><b style="background:${esc(mColor(id))}"></b>${esc(mName(id))}</span>`;
 const greeting = () => { const h = new Date().getHours(); return h < 12 ? "صباح الخير" : "مساء الخير"; };
 const longDate = () => { try { return new Date().toLocaleDateString("ar-SA-u-ca-gregory-nu-latn",{weekday:"long",day:"numeric",month:"long"}); } catch(e){ return todayISO(); } };
@@ -535,7 +545,7 @@ function cleanStatus(c){
 
 function summary(){
   const needs = live("shop").filter(x=>!x.done).length;
-  const myTasks = live("tasks").filter(x=>!x.done && x.who===DEV.me).length;
+  const myTasks = live("tasks").filter(x=>!x.done && isMine(x)).length;
   const cleanDue = live("clean").filter(c=>cleanStatus(c).diff<=0).length;
   const tile = (k,n,l) => `<button class="tile t-${k}" data-tab="${k}"><div class="ic">${icon(k,16,2)}</div><div class="n">${n}</div><div class="l">${l}</div></button>`;
   return `<div class="today">${tile("shop",needs,"نواقص")}${tile("tasks",myTasks,"مهامك")}${tile("clean",cleanDue,"تنظيف اليوم")}</div>`;
@@ -583,7 +593,7 @@ function viewTasks(){
   const f = DEV.filters.tasks;
   let list = live("tasks");
   if (f==="open") list = list.filter(x=>!x.done);
-  else if (f==="mine") list = list.filter(x=>!x.done && x.who===DEV.me);
+  else if (f==="mine") list = list.filter(x=>!x.done && isMine(x));
   else if (f==="done") list = list.filter(x=>x.done);
   list.sort((a,b)=>((a.due||"9999").localeCompare(b.due||"9999"))||(b.at-a.at));
   let html = `<div class="sec-title"><h2>المهام</h2><span>${live("tasks").filter(x=>!x.done).length} مفتوحة</span></div>
@@ -613,7 +623,7 @@ function taskItem(x){
   return `<div class="row ${x.done?"done":""}">
     <button class="box" data-act="toggle" data-kind="tasks" data-id="${x.id}" aria-label="${x.done?"رجّعها مفتوحة":"تمت"}">${x.done?icon("check",14,3):""}</button>
     <button class="r-body" data-act="edit" data-kind="tasks" data-id="${x.id}" aria-label="تعديل ${esc(x.title)}"><div class="name">${esc(x.title)}</div>
-      <div class="sub">${whoChip(x.who)}${due}${x.note?`<span>${esc(x.note)}</span>`:""}</div></button>
+      <div class="sub">${whoChips(taskWho(x))}${due}${x.note?`<span>${esc(x.note)}</span>`:""}</div></button>
   </div>`;
 }
 
@@ -642,7 +652,7 @@ function viewFamily(){
   const setting = (title, sub, act, label, cls="ghost") => `<div class="row"><div class="r-body"><div class="name">${title}</div><div class="sub">${sub}</div></div><button class="btn ${cls} small" data-act="${act}">${label}</button></div>`;
   return `<div class="sec-title"><h2>أهل البيت</h2><span>اضغطي على أي اسم عشان تعدلينه</span></div>
     ${ms.length ? `<div class="group">${ms.map(m=>{
-      const open = live("tasks").filter(t=>!t.done && t.who===m.id).length;
+      const open = live("tasks").filter(t=>!t.done && taskWho(t).includes(m.id)).length;
       const cl = live("clean").filter(c=>c.who===m.id).length;
       return `<div class="row"><span class="avatar" style="width:36px;height:36px;background:color-mix(in srgb, ${esc(m.color)} 14%, #fff);color:${esc(m.color)}">${esc(m.name.trim().charAt(0))}</span>
         <button class="r-body" data-act="edit" data-kind="members" data-id="${m.id}"><div class="name">${esc(m.name)}${m.id===DEV.me?` <span class="tag soft">أنتِ</span>`:""}</div>
@@ -672,8 +682,11 @@ function openSheet(kind, id){
   } else if (kind==="tasks"){
     title = isNew ? "مهمة جديدة" : "تعديل المهمة";
     fields = `<div class="field"><label for="f-title">المهمة</label><input id="f-title" name="title" required value="${esc(x?.title)}"></div>
-      <div class="row2"><div class="field"><label for="f-who">مين يسويها</label><select id="f-who" name="who">${memberOptions(x?.who||DEV.me)}</select></div>
-      <div class="field"><label for="f-due">الموعد</label><input id="f-due" type="date" name="due" value="${esc(x?.due)}"></div></div>
+      <div class="field"><label>مين يسويها (اختاري واحد أو أكثر)</label><div class="picks">${live("members").map(m=>{
+        const on = (x ? taskWho(x) : [DEV.me]).includes(m.id);
+        return `<label class="pick"><input type="checkbox" name="who" value="${m.id}" ${on?"checked":""}><span><b style="background:${esc(m.color)}"></b>${esc(m.name)}</span></label>`;
+      }).join("")}</div></div>
+      <div class="field"><label for="f-due">الموعد</label><input id="f-due" type="date" name="due" value="${esc(x?.due)}"></div>
       <div class="field"><label for="f-note">ملاحظة</label><textarea id="f-note" name="note" rows="2">${esc(x?.note)}</textarea></div>`;
   } else if (kind==="clean"){
     title = isNew ? "تنظيف جديد" : "تعديل التنظيف";
@@ -704,7 +717,7 @@ function submitSheet(form){
   const fd = new FormData(form); const g = k => (fd.get(k)||"").toString().trim();
   let data;
   if (kind==="shop") data = {name:g("name"),qty:g("qty"),cat:g("cat")||"أخرى",urgent:fd.has("urgent")};
-  else if (kind==="tasks") data = {title:g("title"),who:g("who"),due:g("due"),note:g("note")};
+  else if (kind==="tasks") data = {title:g("title"),who:fd.getAll("who").map(String),due:g("due"),note:g("note")};
   else if (kind==="clean") data = {title:g("title"),every:+g("every")||7,who:g("who"),last:g("last"),rotate:fd.has("rotate")};
   else data = {name:g("name"),color:g("color")};
   if (!(data.name||data.title)) return;
@@ -788,7 +801,7 @@ document.addEventListener("submit", e=>{
   if (f.dataset.quick){
     const v = f.q.value.trim(); if (!v) return;
     if (f.dataset.quick==="shop") D.shop.unshift(touch({id:uid(),name:v,qty:"",cat:"أخرى",urgent:false,by:DEV.me,done:false,at:Date.now()}));
-    else D.tasks.unshift(touch({id:uid(),title:v,who:DEV.me,due:"",note:"",done:false,at:Date.now()}));
+    else D.tasks.unshift(touch({id:uid(),title:v,who:[DEV.me],due:"",note:"",done:false,at:Date.now()}));
     changed(); toast("انضاف"); const inp = document.querySelector(`form[data-quick=${f.dataset.quick}] input`); if (inp) inp.focus();
   }
 });
