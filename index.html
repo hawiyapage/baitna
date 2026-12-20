@@ -95,6 +95,11 @@ svg{display:block}
 .c-card .r-body{display:block}
 .c-btn{border:0;border-radius:12px;padding:8px;font-size:.84rem;font-weight:600;background:var(--sage-50);color:var(--sage)}
 .c-card.late .c-btn{background:var(--clay-50);color:var(--clay)}
+.turns{list-style:none;margin:0;padding:8px 0 0;border-top:1px dashed var(--hair);display:flex;flex-direction:column;gap:5px;font-size:.78rem}
+.turns li{display:flex;justify-content:space-between;align-items:center;gap:6px;color:var(--ink-2,#6b645b)}
+.turns li.now{color:var(--ink);font-weight:700}
+.turns li .who{font-size:.78rem}
+.turns li.now .who{font-weight:700}
 
 /* bottom nav and add button */
 nav.tabs{position:fixed;bottom:calc(14px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(420px,calc(100% - 28px));z-index:6;
@@ -389,7 +394,7 @@ document.addEventListener("visibilitychange", ()=>{ if (document.visibilityState
 // Each publish writes version.json next to the page. An open page checks it every minute and when it
 // comes back to the screen, and reloads itself onto the new version once nothing is unsaved and
 // nobody is typing.
-const BUILD = "b20261220124402";
+const BUILD = "b20261220150825";
 let updateReady = false;
 async function checkUpdate(){
   if (BUILD.startsWith("__")) return;                       // a local copy, not a published one
@@ -624,6 +629,41 @@ function render(){
   $("#main").innerHTML = summary() + views[DEV.tab]();
 }
 
+// Cleaning turns. With "بالدور" on and two or more people picked, one person is on duty at a time and
+// the turn passes to the next of them after each clean (picked order = family order). With one person
+// picked, the turn goes round the whole family. Without "بالدور", everyone picked does it together.
+function cleanPool(c){
+  const ms = live("members").map(m=>m.id);
+  const picked = taskWho(c).filter(id=>ms.includes(id));
+  if (!c.rotate) return picked;
+  return picked.length > 1 ? picked : ms;
+}
+const rotates = c => c.rotate && cleanPool(c).length > 1;
+function cleanTurn(c){
+  const pool = cleanPool(c);
+  if (c.turn && pool.includes(c.turn)) return c.turn;
+  return taskWho(c).find(id=>pool.includes(id)) || pool[0] || null;
+}
+const onDuty = c => rotates(c) ? [cleanTurn(c)].filter(Boolean) : taskWho(c);
+function turnAfter(c, id, k=1){ const pool = cleanPool(c); const i = pool.indexOf(id); return pool[((i<0?0:i) + k) % pool.length]; }
+const WEEKDAYS = ["الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"];
+function turnLabel(iso, every, k){
+  const d = daysBetween(todayISO(), iso);
+  if (every >= 7 && every < 14) return k===0 ? (d<0 ? "متأخر" : "هالأسبوع") : k===1 ? "الأسبوع الجاي" : k===2 ? "بعد أسبوعين" : `بعد ${k} أسابيع`;
+  if (d < 0) return "متأخر";
+  if (d === 0) return "اليوم";
+  if (d === 1) return "بكرة";
+  if (d === 2) return "بعد بكرة";
+  const dt = new Date(iso+"T00:00:00");
+  return d < 7 ? WEEKDAYS[dt.getDay()] : `${dt.getDate()}/${dt.getMonth()+1}`;
+}
+function cleanSchedule(c, s){
+  // The person on duty now, then the next turns with their dates.
+  const pool = cleanPool(c), now = cleanTurn(c);
+  const base = s.diff < 0 ? todayISO() : s.next;
+  const n = Math.min(Math.max(pool.length, 3), 4);
+  return Array.from({length:n}, (_,k) => ({who: turnAfter(c, now, k), label: turnLabel(k===0 ? s.next : addDays(base, k*c.every), c.every, k)}));
+}
 function cleanStatus(c){
   const next = addDays(c.last || todayISO(), c.every);
   const diff = daysBetween(todayISO(), next);
@@ -719,7 +759,7 @@ function taskItem(x){
 
 function viewClean(){
   const list = live("clean").map(c=>({c,s:cleanStatus(c)})).sort((a,b)=>a.s.diff-b.s.diff);
-  let html = `<div class="sec-title"><h2>التنظيف</h2><span>${list.some(x=>x.c.rotate)?"الدور يتنقل تلقائي":""}</span></div>`;
+  let html = `<div class="sec-title"><h2>التنظيف</h2><span>${list.some(x=>rotates(x.c))?"الدور يتنقل بعد كل تنظيف":""}</span></div>`;
   if (!list.length) return html + `<div class="empty">أضيفي أول مهمة تنظيف من زر إضافة</div>`;
   if (!list.some(x=>x.s.diff<=0)) html += `<div class="empty" style="padding:14px">كل شي نظيف اليوم</div>`;
   return html + `<div class="clean">${list.map(cleanItem).join("")}</div>`;
@@ -731,8 +771,9 @@ function cleanItem({c,s}){
   const label = late ? "!" : s.diff===0 ? "اليوم" : s.diff===1 ? "بكرة" : String(s.diff);
   const subTxt = late || s.diff>1 ? `${s.t} · ${freq}` : freq;
   return `<div class="c-card ${late?"late":""}">
-    <div class="c-top"><div class="ring" style="--p:${pct};${late?"--c:var(--clay)":""}" title="${esc(s.t)}"><span>${esc(label)}</span></div><div class="whos">${whoChips(taskWho(c))}</div></div>
-    <button class="r-body" data-act="edit" data-kind="clean" data-id="${c.id}" aria-label="تعديل ${esc(c.title)}"><h3>${esc(c.title)}</h3><div class="sub">${esc(subTxt)}${c.rotate?" · بالدور":""}</div></button>
+    <div class="c-top"><div class="ring" style="--p:${pct};${late?"--c:var(--clay)":""}" title="${esc(s.t)}"><span>${esc(label)}</span></div><div class="whos">${whoChips(onDuty(c))}</div></div>
+    <button class="r-body" data-act="edit" data-kind="clean" data-id="${c.id}" aria-label="تعديل ${esc(c.title)}"><h3>${esc(c.title)}</h3><div class="sub">${esc(subTxt)}${rotates(c)?" · بالدور":""}</div></button>
+    ${rotates(c) ? `<ul class="turns" aria-label="جدول الدور">${cleanSchedule(c, s).map((t,k)=>`<li class="${k===0?"now":""}"><span>${esc(t.label)}</span>${whoChip(t.who)}</li>`).join("")}</ul>` : ""}
     <button class="c-btn" data-act="clean-done" data-id="${c.id}">نظفته</button>
   </div>`;
 }
@@ -743,7 +784,7 @@ function viewFamily(){
   return `<div class="sec-title"><h2>أهل البيت</h2><span>اضغطي على أي اسم عشان تعدلينه</span></div>
     ${ms.length ? `<div class="group">${ms.map(m=>{
       const open = live("tasks").filter(t=>!t.done && taskWho(t).includes(m.id)).length;
-      const cl = live("clean").filter(c=>taskWho(c).includes(m.id)).length;
+      const cl = live("clean").filter(c=>onDuty(c).includes(m.id)).length;
       return `<div class="row"><span class="avatar" style="width:36px;height:36px;background:color-mix(in srgb, ${esc(m.color)} 14%, #fff);color:${esc(m.color)}">${esc(m.name.trim().charAt(0))}</span>
         <button class="r-body" data-act="edit" data-kind="members" data-id="${m.id}"><div class="name">${esc(m.name)}${m.id===DEV.me?` <span class="tag soft">أنتِ</span>`:""}</div>
         <div class="sub"><span>${open} مهام مفتوحة</span><span>${cl} تنظيف</span></div></button></div>`;
@@ -785,7 +826,8 @@ function openSheet(kind, id){
       ${peoplePicker("عليه الدور (واحد أو أكثر)", x ? taskWho(x) : [DEV.me])}
       <div class="field"><label for="f-every">كل كم</label><select id="f-every" name="every">${FREQ.map(f=>`<option value="${f.d}" ${f.d===(x?.every||7)?"selected":""}>${f.t}</option>`).join("")}</select></div>
       <div class="field"><label for="f-last">آخر مرة انتظف</label><input id="f-last" type="date" name="last" value="${esc(x?.last||todayISO())}"></div>
-      <label class="switch"><input type="checkbox" name="rotate" ${x?.rotate?"checked":""}> الدور ينتقل للي بعدهم بعد كل مرة</label>`;
+      <label class="switch"><input type="checkbox" name="rotate" ${x?.rotate?"checked":""}> بالدور: واحد كل مرة، وينتقل للي بعده بعد ما ينظف</label>
+      <div class="field"><label for="f-turn">عليه الدور الحين (إذا بالدور)</label><select id="f-turn" name="turn"><option value="">أول واحد مختار</option>${live("members").map(m=>`<option value="${esc(m.id)}" ${x && x.rotate && cleanTurn(x)===m.id?"selected":""}>${esc(m.name)}</option>`).join("")}</select></div>`;
   } else {
     title = isNew ? "فرد جديد" : "تعديل الفرد";
     const col = x?.color || COLORS[live("members").length % COLORS.length];
@@ -809,7 +851,7 @@ function submitSheet(form){
   let data;
   if (kind==="shop") data = {name:g("name"),qty:g("qty"),cat:g("cat")||"أخرى",urgent:fd.has("urgent")};
   else if (kind==="tasks") data = {title:g("title"),who:fd.getAll("who").map(String),due:g("due"),note:g("note")};
-  else if (kind==="clean") data = {title:g("title"),every:+g("every")||7,who:fd.getAll("who").map(String),last:g("last"),rotate:fd.has("rotate")};
+  else if (kind==="clean") data = {title:g("title"),every:+g("every")||7,who:fd.getAll("who").map(String),last:g("last"),rotate:fd.has("rotate"),turn:g("turn")||null};
   else data = {name:g("name"),color:g("color")};
   if (!(data.name||data.title)) return;
   if (id){ touch(Object.assign(D[kind].find(i=>i.id===id), data)); toast("انحفظ"); }
@@ -857,17 +899,11 @@ document.addEventListener("click", e=>{
   switch(act){
     case "toggle": { const x = D[kind].find(i=>i.id===id); x.done=!x.done; touch(x); changed();
       toast(x.done ? (kind==="shop"?"تم الشراء":"تمت") : "رجعت", ()=>{x.done=!x.done;touch(x);changed();}); break; }
-    case "clean-done": { const c = D.clean.find(i=>i.id===id); const prev = {last:c.last,who:c.who};
+    case "clean-done": { const c = D.clean.find(i=>i.id===id); const prev = {last:c.last,who:c.who,turn:c.turn};
       c.last = todayISO();
-      const ms = live("members");
-      const cur = taskWho(c).filter(id=>ms.some(m=>m.id===id));
-      if (c.rotate && ms.length>1 && cur.length && cur.length < ms.length){
-        // The list is kept in turn order (the form saves family order), so the turn goes on after its last person.
-        const last = ms.findIndex(m=>m.id===cur[cur.length-1]);
-        c.who = Array.from({length:cur.length}, (_,k)=>ms[(last+1+k)%ms.length].id);
-      }
-      const names = taskWho(c).map(mName).join(" و");
-      touch(c); changed(); toast(`تم تنظيف ${c.title}${c.rotate&&names?` · الدور الجاي على ${names}`:""}`, ()=>{Object.assign(c,prev);touch(c);changed();}); break; }
+      const turning = rotates(c);
+      if (turning) c.turn = turnAfter(c, cleanTurn(c));
+      touch(c); changed(); toast(`تم تنظيف ${c.title}${turning?` · الدور الجاي على ${mName(c.turn)}`:""}`, ()=>{Object.assign(c,prev);touch(c);changed();}); break; }
     case "edit": openSheet(kind,id); break;
     case "close": case "close-bg": closeSheet(); break;
     case "delete": { const f = t.closest("form"); const k = f.dataset.sheet, did = f.dataset.id;
