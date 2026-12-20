@@ -145,7 +145,7 @@ nav.tabs button.on{background:var(--ink);color:#fff}
 .hidden{display:none!important}
 @media (min-width:900px){ .app{padding-top:40px} }
 </style>
-<script>if (location.hash.indexOf("#mock") === 0) document.write('<script src="mock.js"><\/script>');</script>
+<script>if (location.hash.indexOf("#mock") === 0) document.write('<script src="mock.js?t=' + Date.now() + '"><\/script>');</script>
 </head>
 <body>
 <div id="gate" class="gate hidden"></div>
@@ -279,6 +279,7 @@ function makeGitHubRemote(owner, repo, branch){
       if (!r.ok) throw err("net");
       return (await r.json()).content.sha;
     },
+    async getLegacy(token, file){ return read(token, file, null); },
     async canWrite(token){
       const r = await fetch(base, {cache:"no-store", headers:hdr(token)});
       if (!r.ok) return false;
@@ -326,10 +327,25 @@ function setSync(state){
   $("#syncText").textContent = state==="busy" ? "يحفظ..." : state==="off" ? "بدون اتصال، بيتحفظ أول ما يرجع النت" : state==="auth" ? "مفتاح GitHub انتهى، افتحي الأهل > تحديث المفتاح" : "محفوظ ومتزامن";
   if (state==="auth") el.className = "sync off";
 }
+let legacySha = null;
+async function pullLegacy(){
+  // A phone still on an older cached copy of the page saves to main. Fold those saves in, so nothing
+  // added there is lost; the merged result is then saved to the data branch.
+  if (!Remote.getLegacy) return false;
+  const old = await Remote.getLegacy(DEV.token, DATA_FILE);
+  if (!old || old.sha === legacySha) return false;
+  try {
+    const theirs = JSON.parse(await open_(dataKey, JSON.parse(old.text)));
+    const merged = mergeData(D, theirs);
+    legacySha = old.sha;
+    if (same(merged, D)) return false;
+    D = merged; dirty = true; render(); return true;
+  } catch(e){ legacySha = old.sha; return false; }      // an old password's copy: nothing to fold in
+}
 async function pull(){
   const got = await Remote.get(DEV.token, DATA_FILE);
-  if (!got) { remoteSha = null; return; }
-  if (got.sha && got.sha === remoteSha && !dirty) return;
+  if (!got) { remoteSha = null; await pullLegacy(); return; }
+  if (got.sha && got.sha === remoteSha && !dirty) { await pullLegacy(); return; }
   let remote;
   try { remote = JSON.parse(await open_(dataKey, JSON.parse(got.text))); }
   catch(e){ throw Object.assign(new Error("rekey"), {code:"rekey"}); }
@@ -338,6 +354,7 @@ async function pull(){
   const changed = !same(merged, D);
   D = merged; remoteSha = got.sha;
   if (changed) render();
+  await pullLegacy();
 }
 async function push(){
   const box = await seal(dataKey, JSON.stringify(D));
@@ -366,7 +383,31 @@ async function sync(){
 }
 function changed(){ dirty = true; saveDev(); render(); setSync("busy"); clearTimeout(pushTimer); pushTimer = setTimeout(sync, 700); }
 setInterval(()=>{ if (document.visibilityState === "visible") sync(); }, POLL_MS);
-document.addEventListener("visibilitychange", ()=>{ if (document.visibilityState === "visible") sync(); });
+document.addEventListener("visibilitychange", ()=>{ if (document.visibilityState === "visible") { sync(); checkUpdate(); } });
+
+// ---------- always the latest page ----------
+// Each publish writes version.json next to the page. An open page checks it every minute and when it
+// comes back to the screen, and reloads itself onto the new version once nothing is unsaved and
+// nobody is typing.
+const BUILD = "b20261220124402";
+let updateReady = false;
+async function checkUpdate(){
+  if (BUILD.startsWith("__")) return;                       // a local copy, not a published one
+  if (!updateReady){
+    try {
+      const r = await fetch(`./version.json?t=${Date.now()}`, {cache:"no-store"});
+      if (!r.ok) return;
+      updateReady = (await r.json()).build !== BUILD;
+    } catch(e){ return; }
+  }
+  if (!updateReady) return;
+  const typing = document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
+  const sheetOpen = !!document.querySelector("form.sheet");
+  if (dirty || syncing || typing || sheetOpen) return;      // try again in a moment
+  location.reload();
+}
+setInterval(checkUpdate, 60000);
+setInterval(()=>{ if (updateReady) checkUpdate(); }, 3000);
 window.addEventListener("online", sync);
 
 // ---------- gate: first-time setup, sign in, renew key ----------
