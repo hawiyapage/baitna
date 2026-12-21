@@ -83,6 +83,20 @@ svg{display:block}
 .more{border:0;background:none;color:#c4bbb0;padding:4px;flex:none}
 .empty{text-align:center;color:var(--soft);padding:26px 10px;background:var(--surface);border-radius:var(--r);border:1px dashed var(--hair);margin-bottom:14px}
 
+/* inventory */
+.inv-row{display:flex;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid var(--hair)}
+.inv-row:last-child{border-bottom:0}
+.inv-row .r-body{flex:1;min-width:0;text-align:start}
+.inv-row .name{font-weight:600}
+.inv-row .sub{font-size:.78rem;color:var(--soft)}
+.inv-row.low .sub{color:var(--clay)}
+.inv-row.out .sub{color:var(--danger);font-weight:600}
+.stepper{display:flex;align-items:center;gap:4px;flex:none}
+.stepper button{width:40px;height:40px;border-radius:12px;border:1px solid var(--hair);background:var(--surface);font-size:1.2rem;line-height:1;display:grid;place-items:center}
+.stepper .n{min-width:44px;text-align:center;font-size:1.25rem;font-weight:700}
+.stepper .n small{display:block;font-size:.66rem;font-weight:400;color:var(--soft)}
+.inv-row.out .stepper .n{color:var(--danger)}
+.inv-row.low .stepper .n{color:var(--clay)}
 /* cleaning cards */
 .clean{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
 .c-card{background:var(--surface);border:1px solid var(--hair);border-radius:var(--r);padding:14px;display:flex;flex-direction:column;gap:10px}
@@ -149,7 +163,7 @@ form[data-mode=turns] .for-together, form[data-mode=together] .for-turns{display
 nav.tabs{position:fixed;bottom:calc(14px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(420px,calc(100% - 28px));z-index:6;
   background:rgba(255,253,249,.88);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
   border:1px solid var(--hair);border-radius:24px;box-shadow:0 10px 30px rgba(60,45,30,.10);
-  display:grid;grid-template-columns:repeat(4,1fr);padding:6px}
+  display:grid;grid-template-columns:repeat(5,1fr);padding:6px}
 nav.tabs button{border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 0;border-radius:18px;font-size:.72rem;color:var(--soft)}
 nav.tabs button.on{background:var(--ink);color:#fff}
 .fab{position:fixed;bottom:calc(92px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:6;border:0;background:var(--clay);color:#fff;border-radius:999px;
@@ -228,11 +242,12 @@ const CATS = ["خضار وفواكه","ألبان وبيض","لحوم ودجاج
 const FREQ = [{d:1,t:"يومي"},{d:2,t:"كل يومين"},{d:3,t:"كل ٣ أيام"},{d:7,t:"أسبوعي"},{d:14,t:"كل أسبوعين"},{d:30,t:"شهري"}];
 const TABS = [
   {id:"shop",t:"المقاضي",ic:"🛒"},
+  {id:"inv",t:"المخزون",ic:"📦"},
   {id:"tasks",t:"المهام",ic:"✅"},
   {id:"clean",t:"التنظيف",ic:"🧽"},
   {id:"family",t:"الأهل",ic:"👨‍👩‍👧"}
 ];
-const COLLS = ["members","shop","tasks","clean"];
+const COLLS = ["members","shop","tasks","clean","inv"];
 
 const uid = () => Math.random().toString(36).slice(2,10) + Date.now().toString(36).slice(-4);
 const localISO = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
@@ -342,12 +357,15 @@ const GitHubRemote = makeGitHubRemote(HOST_OWNER, HOST_REPO, "data");
 const Remote = window.__MOCK_REMOTE__ || GitHubRemote;
 
 // ---------- device state ----------
-const DEV_KEY = LS_DEV + (window.__MOCK_DEVICE__ ? "-" + window.__MOCK_DEVICE__ : "");
+// Every site on hawiyapage.github.io shares one browser storage, so each house keeps its own key
+// (baitna keeps the name it always had).
+const DEV_KEY = (HOST_REPO === "baitna" ? LS_DEV : `${HOST_REPO}-device-v1`) + (window.__MOCK_DEVICE__ ? "-" + window.__MOCK_DEVICE__ : "");
 let DEV = {};
 try { DEV = JSON.parse(localStorage.getItem(DEV_KEY)) || {}; } catch(e){ DEV = {}; }
 DEV.tab = DEV.tab || "shop"; DEV.filters = DEV.filters || {shop:"all", tasks:"open"};
-const emptyData = () => ({v:1, members:[], shop:[], tasks:[], clean:[]});
+const emptyData = () => ({v:1, members:[], shop:[], tasks:[], clean:[], inv:[]});
 let D = DEV.cache || emptyData();
+for (const k of ["members","shop","tasks","clean","inv"]) D[k] = D[k] || [];   // data saved before a list existed
 let dataKey = null, remoteSha = DEV.sha || null, dirty = !!DEV.dirty;
 const saveDev = () => { DEV.cache = D; DEV.sha = remoteSha; DEV.dirty = dirty; try { localStorage.setItem(DEV_KEY, JSON.stringify(DEV)); } catch(e){} };
 
@@ -438,7 +456,7 @@ document.addEventListener("visibilitychange", ()=>{ if (document.visibilityState
 // Each publish writes version.json next to the page. An open page checks it every minute and when it
 // comes back to the screen, and reloads itself onto the new version once nothing is unsaved and
 // nobody is typing.
-const BUILD = "b20261220153711";
+const BUILD = "b20261221195859";
 let updateReady = false;
 async function checkUpdate(){
   if (BUILD.startsWith("__")) return;                       // a local copy, not a published one
@@ -644,6 +662,7 @@ const mColor = id => member(id)?.color || "#bbb";
 const initial = id => (member(id)?.name || "؟").trim().charAt(0);
 const ICON = {
   shop:`<svg width="ZZ" height="ZZ" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="SS" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6h15l-1.5 9h-12z"/><path d="M6 6 5 3H2"/><circle cx="9" cy="20" r="1.3"/><circle cx="18" cy="20" r="1.3"/></svg>`,
+  inv:`<svg width="ZZ" height="ZZ" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="SS" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8l9-5 9 5-9 5z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/></svg>`,
   tasks:`<svg width="ZZ" height="ZZ" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="SS" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>`,
   clean:`<svg width="ZZ" height="ZZ" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="SS" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3M5.6 5.6l2.1 2.1M3 12h3M18.4 5.6l-2.1 2.1M21 12h-3"/><path d="M7 21a5 5 0 0 1 10 0z"/></svg>`,
   family:`<svg width="ZZ" height="ZZ" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="SS" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0"/><circle cx="17" cy="9" r="2.4"/><path d="M15.5 14.2A4.5 4.5 0 0 1 21 18.5"/></svg>`,
@@ -669,7 +688,7 @@ function render(){
   $("#meBtn").style.background = me ? `color-mix(in srgb, ${me.color} 14%, #fff)` : "";
   $("#meBtn").style.color = me ? me.color : "";
   $("#tabs").innerHTML = TABS.map(t=>`<button data-tab="${t.id}" class="${DEV.tab===t.id?"on":""}">${icon(t.id)}${t.t}</button>`).join("");
-  const views = {shop:viewShop,tasks:viewTasks,clean:viewClean,family:viewFamily};
+  const views = {shop:viewShop,inv:viewInv,tasks:viewTasks,clean:viewClean,family:viewFamily};
   $("#main").innerHTML = summary() + views[DEV.tab]();
 }
 
@@ -743,6 +762,61 @@ function chips(kind, opts){
 }
 const quick = (kind, ph) => `<form class="quick" data-quick="${kind}"><input name="q" placeholder="${ph}" autocomplete="off" aria-label="${ph}"><button class="add-mini" aria-label="إضافة">${icon("plus",18,2.4)}</button></form>`;
 const group = (title, color, rows, act="") => `<div class="group"><div class="g-head"><i style="background:${color}"></i>${esc(title)}${act}</div>${rows}</div>`;
+
+// ---------- inventory ----------
+// Each item keeps how many are in the house and a short log of what was used per day. The use rate over
+// the log gives the run-out estimate. At or under its alert level it goes on the shopping list once.
+const INV_LOG_DAYS = 60;
+function invRate(x){
+  const uses = (x.uses||[]).filter(u => daysBetween(u.d, todayISO()) <= INV_LOG_DAYS);
+  const used = uses.reduce((a,u)=>a+u.n, 0);
+  if (used < 2) return null;                                 // not enough to guess yet
+  const first = uses.reduce((a,u)=> u.d < a ? u.d : a, todayISO());
+  const days = Math.max(daysBetween(first, todayISO()) + 1, 2);
+  return used / days;                                        // per day
+}
+const onShopList = x => live("shop").some(s=>!s.done && s.name.trim()===x.name.trim());
+function invEstimate(x){
+  const listed = onShopList(x) ? " · بالمقاضي" : "";
+  if ((x.count||0) <= 0) return {cls:"out", t:"خلص" + listed};
+  const rate = invRate(x), low = (x.count||0) <= (x.low ?? 1);
+  if (!rate) return {cls: low?"low":"", t: low ? "قليل" + listed : "التوقع يطلع بعد كم استخدام"};
+  const left = Math.floor(x.count / rate);
+  const when = left <= 0 ? "يخلص اليوم تقريبًا" : left === 1 ? "يخلص بكرة تقريبًا" : (() => {
+    const d = new Date(addDays(todayISO(), left)+"T00:00:00");
+    return left < 7 ? `يخلص تقريبًا ${WEEKDAYS[d.getDay()]}` : `يخلص تقريبًا بعد ${left} ${left<=10?"أيام":"يوم"} (${d.getDate()}/${d.getMonth()+1})`;
+  })();
+  return {cls: low?"low":"", t: (low ? "قليل · " : "") + when + listed};
+}
+function viewInv(){
+  const xs = live("inv").slice().sort((a,b)=>{
+    const ra = (a.count||0)<=0 ? 0 : (a.count||0)<=(a.low??1) ? 1 : 2, rb = (b.count||0)<=0 ? 0 : (b.count||0)<=(b.low??1) ? 1 : 2;
+    if (ra !== rb) return ra - rb;
+    const la = invRate(a) ? a.count/invRate(a) : 1e9, lb = invRate(b) ? b.count/invRate(b) : 1e9;
+    return la - lb || a.name.localeCompare(b.name, "ar");
+  });
+  const out = xs.filter(x=>(x.count||0)<=0).length, low = xs.filter(x=>(x.count||0)>0 && (x.count||0)<=(x.low??1)).length;
+  let html = `<div class="sec-title"><h2>المخزون</h2><span>${out?`${out} خلص`:""}${out&&low?" · ":""}${low?`${low} قليل`:""}</span></div>`;
+  if (!xs.length) return html + `<div class="empty">أضيفي أغراض البيت اللي تبين تعدينها، مثل المناديل والفيري، من زر إضافة</div>`;
+  return html + `<div class="group" style="padding:2px 14px">${xs.map(invItem).join("")}</div>
+    <div class="empty" style="padding:8px 4px;font-size:.78rem">اضغطي − كل ما استخدمتوا واحد، و + لما تشترون. لما يوصل للحد ينضاف للمقاضي.</div>`;
+}
+function invItem(x){
+  const e = invEstimate(x);
+  return `<div class="inv-row ${e.cls}">
+    <button class="r-body" data-act="edit" data-kind="inv" data-id="${x.id}" aria-label="تعديل ${esc(x.name)}" style="border:0;background:none;padding:0"><div class="name">${esc(x.name)}</div><div class="sub">${esc(e.t)}</div></button>
+    <div class="stepper"><button data-act="inv-use" data-id="${x.id}" aria-label="استخدمنا واحد من ${esc(x.name)}">−</button>
+      <div class="n">${x.count||0}${x.unit?`<small>${esc(x.unit)}</small>`:""}</div>
+      <button data-act="inv-add" data-id="${x.id}" aria-label="زاد واحد من ${esc(x.name)}">+</button></div>
+  </div>`;
+}
+function invToShop(x){
+  // once per run-down: skip if it is already on the list and not bought
+  const name = x.name.trim();
+  if (live("shop").some(s=>!s.done && s.name.trim()===name)) return false;
+  D.shop.unshift(touch({id:uid(),name,qty:"",cat:"أخرى",urgent:(x.count||0)<=0,by:DEV.me,done:false,at:Date.now()}));
+  return true;
+}
 
 function viewShop(){
   const f = DEV.filters.shop;
@@ -905,7 +979,7 @@ function openSheet(kind, id){
   const isNew = !id;
   const x = isNew ? null : D[kind].find(i=>i.id===id && !i.del);
   if (!isNew && !x) return;
-  if (kind!=="members" && kind!=="shop" && !live("members").length){ toast("أضيفي أهل البيت أول من تبويب الأهل"); return; }
+  if (kind!=="members" && kind!=="shop" && kind!=="inv" && !live("members").length){ toast("أضيفي أهل البيت أول من تبويب الأهل"); return; }
   let title, fields;
   if (kind==="shop"){
     title = isNew ? "غرض جديد" : "تعديل الغرض";
@@ -913,6 +987,12 @@ function openSheet(kind, id){
       <div class="row2"><div class="field"><label for="f-qty">الكمية</label><input id="f-qty" name="qty" placeholder="مثلاً ٢ كيلو" value="${esc(x?.qty)}"></div>
       <div class="field"><label for="f-cat">القسم</label><select id="f-cat" name="cat">${CATS.map(c=>`<option ${c===(x?.cat||"أخرى")?"selected":""}>${esc(c)}</option>`).join("")}</select></div></div>
       <label class="switch"><input type="checkbox" name="urgent" ${x?.urgent?"checked":""}> ضروري</label>`;
+  } else if (kind==="inv"){
+    title = isNew ? "غرض جديد بالمخزون" : "تعديل الغرض";
+    fields = `<div class="field"><label for="f-name">الغرض</label><input id="f-name" name="name" required placeholder="مثلاً مناديل" value="${esc(x?.name)}"></div>
+      <div class="row2"><div class="field"><label for="f-count">كم عندنا الحين</label><input id="f-count" name="count" inputmode="numeric" autocomplete="off" value="${x ? (x.count||0) : 1}"></div>
+      <div class="field"><label for="f-unit">الوحدة</label><input id="f-unit" name="unit" placeholder="مثلاً علبة" value="${esc(x?.unit)}"></div></div>
+      <div class="field"><label for="f-low">ينضاف للمقاضي لما يوصل</label><input id="f-low" name="low" inputmode="numeric" autocomplete="off" value="${x ? (x.low ?? 1) : 1}"></div>`;
   } else if (kind==="tasks"){
     title = isNew ? "مهمة جديدة" : "تعديل المهمة";
     fields = `<div class="field"><label for="f-title">المهمة</label><input id="f-title" name="title" required value="${esc(x?.title)}"></div>
@@ -957,6 +1037,7 @@ function submitSheet(form){
   let data;
   if (kind==="shop") data = {name:g("name"),qty:g("qty"),cat:g("cat")||"أخرى",urgent:fd.has("urgent")};
   else if (kind==="tasks") data = {title:g("title"),who:fd.getAll("who").map(String),due:g("due"),note:g("note")};
+  else if (kind==="inv") data = {name:g("name"),count:Math.max(0, parseInt(toLatinDigits(g("count")),10)||0),unit:g("unit"),low:Math.max(0, parseInt(toLatinDigits(g("low")),10)||0)};
   else if (kind==="clean") {
     const who = fd.getAll("who").map(String), mode = g("mode")==="together" ? "together" : "turns", every = +g("every")||1;
     data = {title:g("title"),every,who,mode,rotate:false,turn:null,last:g("last")||(id ? D.clean.find(i=>i.id===id)?.last : "")||todayISO()};
@@ -974,6 +1055,7 @@ function submitSheet(form){
     const base = {id:uid(),at:Date.now()};
     if (kind==="shop") Object.assign(base,{by:DEV.me,done:false});
     if (kind==="tasks") Object.assign(base,{done:false});
+    if (kind==="inv") Object.assign(base,{uses:[]});
     const item = touch(Object.assign(base,data));
     if (kind==="members") { D.members.push(item); if (!member(DEV.me)) DEV.me = item.id; }
     else D[kind].unshift(item);
@@ -1017,6 +1099,18 @@ document.addEventListener("click", e=>{
     case "clean-done": { const c = D.clean.find(i=>i.id===id); const prev = {last:c.last};
       c.last = todayISO();
       touch(c); changed(); toast(`تم تنظيف ${c.title}`, ()=>{Object.assign(c,prev);touch(c);changed();}); break; }
+    case "inv-use": { const x = D.inv.find(i=>i.id===id); if ((x.count||0) <= 0) { toast(`${x.name} خلص`); break; }
+      const prev = {count:x.count, uses:(x.uses||[]).map(u=>({...u}))}, shopLen = D.shop.length;
+      x.count = (x.count||0) - 1;
+      const today = todayISO(), u = (x.uses = (x.uses||[]).filter(u=>daysBetween(u.d, today) <= INV_LOG_DAYS)).find(u=>u.d===today);
+      if (u) u.n++; else x.uses.push({d:today, n:1});
+      let msg = `${x.name}: باقي ${x.count}`;
+      if (x.count <= (x.low ?? 1) && invToShop(x)) msg = x.count ? `${x.name} قليل · انضاف للمقاضي` : `${x.name} خلص · انضاف للمقاضي`;
+      else if (!x.count) msg = `${x.name} خلص`;
+      touch(x); changed();
+      toast(msg, ()=>{ Object.assign(x, prev); touch(x); if (D.shop.length > shopLen){ const s = D.shop[0]; s.del = true; touch(s); } changed(); }); break; }
+    case "inv-add": { const x = D.inv.find(i=>i.id===id); const prev = x.count||0;
+      x.count = prev + 1; touch(x); changed(); toast(`${x.name}: صار ${x.count}`, ()=>{ x.count = prev; touch(x); changed(); }); break; }
     case "turn-done": { const c = D.clean.find(i=>i.id===id); const k = slotOf(c, todayISO()); const prev = (c.doneSlots||[]).slice();
       const was = prev.includes(k);
       c.doneSlots = (was ? prev.filter(x=>x!==k) : prev.concat(k)).filter(x=>x > k - 30);
